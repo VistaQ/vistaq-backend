@@ -77,7 +77,16 @@
     - 295 distinct prospects, each owned by its agent. Leaders also see their group's prospects, so the raw count across the 30 callers was 542.
   - `seed-agent-01` signed in with `USER_AUTH` and `GET /auth/me` returned an active group leader.
   - All 30 agents have points (121,310 in total), non-zero month-to-date dashboard stats, and a leaderboard entry)
-- [ ] 4.3 On staging: reset, and diff against the 4.2 snapshot; verify the diff is empty and the pool holds only the users it had before. Then seed again so the frontend team has the data, and record the counts
+- [x] 4.3 On staging: reset, and diff against the 4.2 snapshot; verify the diff is empty and the pool holds only the users it had before. Then seed again so the frontend team has the data, and record the counts (done 2026-11-15:
+  - Before the reset, a diff showed only additions since the snapshot, and the dry run selected exactly those 3,966 items and 35 Cognito users, with nothing left in place.
+  - Reset deleted 3,966 items, then 590 late clawback rows, then ran two quiet passes. It deleted the 35 Cognito users and the run record, and the failure queues didn't grow.
+  - The diff against the 4.2 snapshot then reported no change, and the pool holds only its original admin.
+  - The final seed ran 17:40:29 to 17:41:03 UTC, with every queue empty afterwards. Against the snapshot it added:
+    - 35 users, 5 groups, 5 trainer links, 40 agent codes and 295 prospects;
+    - 8 events with 12 group links, and 8 sessions with 8 group links and 48 attendance rows (19 joined);
+    - 10 upload batches, with 300 YTD and 300 MTD rows;
+    - from the consumers: 60 UserStats, 60 PointTotals, 1,386 transactions, 597 guards and 789 sales awards.
+  - The run record is `scripts/seed-api/.runs/staging.json` on the owner's machine. Reset also works without it.)
 - [ ] 4.4 Document `seed:api`, `seed:api:reset` and `gen:api` in the README (including the current-month limitation), and add `npm test` and `npm run verify` results; verify `npm test` and `npm run verify` pass
 
 ## Workflow follow-up
