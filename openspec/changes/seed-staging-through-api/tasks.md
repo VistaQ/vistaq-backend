@@ -68,7 +68,15 @@
     - The consumers derived 60 UserStats and 60 PointTotals rows, 1,386 transactions, 597 guards and 789 sales awards. Nothing existing was changed or removed, and the pool gained 35 users.
     - Reset deleted 3,966 items, then 590 late rows, then ran two quiet passes and deleted the 35 Cognito users and the run record.
     - The diff then reported no change, and the pool holds its one original user.
-- [ ] 4.2 On staging: snapshot, then seed; verify through the API as the seed admin that the planned counts of groups, users, prospects, events and sessions exist, that a seeded agent can sign in, and that after the queues drain the seeded agents have point totals and monthly statistics from the consumers
+- [x] 4.2 On staging: snapshot, then seed; verify through the API as the seed admin that the planned counts of groups, users, prospects, events and sessions exist, that a seeded agent can sign in, and that after the queues drain the seeded agents have point totals and monthly statistics from the consumers (done 2026-11-15, after run 43621699301 deployed the user-id fix:
+  - The snapshot held 1 pool user, 1 Users row, 13 point configs and 13 activity types.
+  - The seed created everything in 35 seconds. The stats queue drained at once, and the failure queues stayed empty.
+  - Checked through the API, signed in as the seed admin:
+    - 35 seed users (1 admin, 1 master trainer, 3 trainers, 5 group leaders, 25 agents);
+    - 5 groups, 8 events, 8 sessions and 10 uploads;
+    - 295 distinct prospects, each owned by its agent. Leaders also see their group's prospects, so the raw count across the 30 callers was 542.
+  - `seed-agent-01` signed in with `USER_AUTH` and `GET /auth/me` returned an active group leader.
+  - All 30 agents have points (121,310 in total), non-zero month-to-date dashboard stats, and a leaderboard entry)
 - [ ] 4.3 On staging: reset, and diff against the 4.2 snapshot; verify the diff is empty and the pool holds only the users it had before. Then seed again so the frontend team has the data, and record the counts
 - [ ] 4.4 Document `seed:api`, `seed:api:reset` and `gen:api` in the README (including the current-month limitation), and add `npm test` and `npm run verify` results; verify `npm test` and `npm run verify` pass
 
