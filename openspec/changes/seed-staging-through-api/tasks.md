@@ -87,7 +87,11 @@
     - 10 upload batches, with 300 YTD and 300 MTD rows;
     - from the consumers: 60 UserStats, 60 PointTotals, 1,386 transactions, 597 guards and 789 sales awards.
   - The run record is `scripts/seed-api/.runs/staging.json` on the owner's machine. Reset also works without it.)
-- [ ] 4.4 Document `seed:api`, `seed:api:reset` and `gen:api` in the README (including the current-month limitation), and add `npm test` and `npm run verify` results; verify `npm test` and `npm run verify` pass
+- [x] 4.4 Document `seed:api`, `seed:api:reset` and `gen:api` in the README (including the current-month limitation), and add `npm test` and `npm run verify` results; verify `npm test` and `npm run verify` pass (done 2026-11-15:
+  - `gen:api` is listed under Available Scripts. A new "Demo Data on a Stage" section covers `seed:api`, `seed:api:reset` (including `--dry-run`) and `seed:api:snapshot`.
+  - The section covers the data set, credentials and the production refusal, and why nobody can sign in as a seed user. It also covers the one-run-at-a-time check and run record, throttling, and the current-month limitation, pointing to `npm run seed` for backdated history on dev.
+  - It explains how reset finds and removes seed data and leaves real records alone, and that snapshots stay gitignored.
+  - `npm test` passes 49 files and 564 tests, and `npm run verify` exits 0)
 
 ## Workflow follow-up
 

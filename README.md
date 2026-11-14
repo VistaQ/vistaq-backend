@@ -57,6 +57,10 @@ Run the production build (Must be built first).
 
 Check for typescript errors.
 
+### `npm run gen:api`
+
+Regenerate `scripts/seed-api/api.d.ts`, the types for the demo seed's API client, from `openapi.yaml`. Run it after changing `openapi.yaml` and commit the result: a unit test fails while the committed file is out of date.
+
 ## Deploying with Serverless Framework
 
 Serverless Framework v4 is a project devDependency, not a global install. Run every command through `npx`:
@@ -71,6 +75,37 @@ npx sls remove --stage dev
 `npm run package`, `npm run deploy` and `npm run remove` wrap the same commands; pass the stage with `npm run deploy -- --stage dev`. Resources are declared in `serverless.yml`. The first run downloads the framework binary and needs a Serverless login or license key (`SERVERLESS_ACCESS_KEY` in CI).
 
 Pushing to `staging` deploys the staging stage through `.github/workflows/staging.yml`, after lint, type-check and the unit tests pass. The workflow's `staging` environment needs the `AWS_DEPLOY_ROLE_ARN` variable (an IAM role that trusts GitHub's OIDC provider for this repository's `staging` environment) and the `SERVERLESS_ACCESS_KEY` secret.
+
+## Demo Data on a Stage
+
+`npm run seed:api -- --stage <stage>` fills a non-production stage with demo data through the deployed API, so every record passes the API's validation and the stream consumers derive points and statistics as they would for real data. The data set is the same on every run:
+
+- a seed admin, a master trainer and 3 trainers;
+- 5 `Seed …` groups with 30 agents, one leader per group, and 40 `SEED` agent codes (10 unused);
+- about 300 prospects moved through appointment and sales;
+- 8 events and 8 coaching sessions 1 to 8 weeks ahead, with some agents joined;
+- a sales report for each finished month of the current year.
+
+What to know before running it:
+
+- **No `.env` needed.** It needs AWS credentials for the stage's account, and reads the API address, user pool and tables from the `vistaq-<stage>` stack. It refuses `production`, and any stack whose tables start with `prod_`.
+- **Nobody can sign in as a seed user.** Seed users are `seed-<role>-NN@example.com` and get no email. The run signs them in with a temporary password and, even if it fails or is stopped with Ctrl+C, leaves each with a random password nobody knows. Look at the data with your own account.
+- **One run at a time.** It refuses to start while seed data is on the stage. A run that stops part way leaves its record in `scripts/seed-api/.runs/<stage>.json` (gitignored). Remove what it created with the reset command it prints.
+- **Load.** A run takes under a minute. It keeps 3 requests in flight and retries throttled ones (503), because the API and the stream consumers share the account's 10 concurrent Lambda executions.
+- **Current month only.** The API stamps the server's clock on prospects, stage changes and attendance, and refuses past event and session dates. So all prospect activity lands in the current month, and monthly dashboards and the leaderboard show one month of it. Only the sales reports cover earlier months. For backdated history on dev, use `npm run seed`, which writes DynamoDB directly.
+
+`npm run seed:api:reset -- --stage <stage>` removes everything the seed created:
+
+- **What it removes:**
+  - users from Cognito and the users table;
+  - groups, agent codes, prospects, events, sessions and sales reports;
+  - the points, statistics and report rows the consumers derived from them.
+- **How it finds the data:** from the run record and the seed markers (`seed-…@example.com`, `Seed ` group names, `SEED` codes, `Seed: ` titles), so it still works if the record is lost.
+- **Late rows:** it deletes prospects and attendance first, and keeps sweeping until two passes in a row find nothing, because deletes make the consumers write late reversal rows.
+- **Real records:** a real record that only refers to seed data is listed and left alone, such as an event your team aimed at a seed group.
+- **Dry run:** add `--dry-run` to list what it would delete without deleting.
+
+`npm run seed:api:snapshot -- save --stage <stage>` saves every table and the user pool's usernames to `scripts/seed-api/.runs/<stage>.snapshot.json`. `npm run seed:api:snapshot -- diff --stage <stage>` compares the stage with that save. Save one before seeding, and diff after a reset to confirm the stage is back where it was. Snapshots hold real stage data, which is why they stay in the gitignored folder.
 
 ## Additional Notes
 
