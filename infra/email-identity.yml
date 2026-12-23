@@ -1,0 +1,27 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  vistaq.co SES sending identity for the Cognito user pools in ap-southeast-5.
+  Deploy once, as stack vistaq-email in ap-southeast-2, the SES region Cognito
+  requires for a user pool in Asia Pacific (Malaysia).
+
+Resources:
+  VistaqDomainIdentity:
+    Type: AWS::SES::EmailIdentity
+    # Every stage's user pool sends through this identity, so deleting the
+    # stack must not take sign-in email down with it.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      EmailIdentity: vistaq.co
+      DkimSigningAttributes:
+        NextSigningKeyLength: RSA_2048_BIT
+
+Outputs:
+  IdentityArn:
+    Value: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/vistaq.co
+  DkimRecord1:
+    Value: !Sub '${VistaqDomainIdentity.DkimDNSTokenName1} CNAME ${VistaqDomainIdentity.DkimDNSTokenValue1}'
+  DkimRecord2:
+    Value: !Sub '${VistaqDomainIdentity.DkimDNSTokenName2} CNAME ${VistaqDomainIdentity.DkimDNSTokenValue2}'
+  DkimRecord3:
+    Value: !Sub '${VistaqDomainIdentity.DkimDNSTokenName3} CNAME ${VistaqDomainIdentity.DkimDNSTokenValue3}'

@@ -1,0 +1,22 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CognitoUserPoolsInMalaysia",
+      "Effect": "Allow",
+      "Principal": {
+        "Service": ["cognito-idp.ap-southeast-5.amazonaws.com"]
+      },
+      "Action": ["ses:SendEmail", "ses:SendRawEmail"],
+      "Resource": "arn:aws:ses:ap-southeast-2:760013760993:identity/vistaq.co",
+      "Condition": {
+        "StringEquals": {
+          "aws:SourceAccount": "760013760993"
+        },
+        "ArnLike": {
+          "aws:SourceArn": "arn:aws:cognito-idp:ap-southeast-5:760013760993:userpool/*"
+        }
+      }
+    }
+  ]
+}
