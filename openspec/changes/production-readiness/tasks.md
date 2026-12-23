@@ -1,0 +1,150 @@
+# Tasks
+
+## 1. Long-lead AWS and DNS requests (start first; the reviews run alongside the code work)
+
+- [ ] 1.1 Request quota `L-B99A9384` (Lambda concurrent executions) at 1,000 in ap-southeast-5. Send it only after the owner confirms the request. Verify that `aws service-quotas list-requested-service-quota-change-history-by-quota` lists it. Then, once AWS approves it, verify that `get-service-quota` returns 1000.
+- [ ] 1.2 Add `infra/email-identity.yml`: an `AWS::SES::EmailIdentity` for `vistaq.co` with Easy DKIM, whose outputs are the three DKIM CNAMEs. Deploy it as stack `vistaq-email` in ap-southeast-2 and give the owner the CNAMEs (and an optional `_dmarc` `p=none` record) for Vercel DNS. Verify that `aws sesv2 get-email-identity --email-identity vistaq.co --region ap-southeast-2` shows `VerifiedForSendingStatus: true` and DKIM `SUCCESS`.
+- [ ] 1.3 Apply the sending authorization policy that trusts Cognito's ap-southeast-5 service principal, checking the principal against the Cognito docs. Use `aws sesv2 create-email-identity-policy`, and record the command and policy in `infra/README.md`. Verify with `get-email-identity-policies`.
+- [ ] 1.4 Request SES production access in ap-southeast-2: transactional mail, sign-in codes for `app.vistaq.co`. Send it only after the owner confirms the wording. Verify that `aws sesv2 get-account --region ap-southeast-2` shows `ProductionAccessEnabled: true` once AWS grants it.
+- [ ] 1.5 Request a DNS-validated ACM certificate for `api.vistaq.co` in ap-southeast-5 and give the owner the validation CNAME for Vercel. CAA already allows amazon.com. Verify that `aws acm describe-certificate` shows `ISSUED`.
+
+## 2. Runtime dependencies
+
+- [ ] 2.1 Before any upgrade, add a unit test for the `validate` middleware. It asserts the 400 body `{ message: 'Validation failed', formErrors, fieldErrors }` for a nested field error and for a form-level error. No test checks that body today. Verify that it passes on zod 4.3.6.
+- [ ] 2.2 Run `npm audit fix` without `--force`. It moves body-parser, path-to-regexp, proxy-addr and qs (all under express), and zod, to fixed versions. Verify:
+  - `npm audit --omit=dev` reports 0 vulnerabilities;
+  - the 2.1 test still passes;
+  - `npm run verify` and `npm test` pass.
+
+## 3. Presigned report upload
+
+- [ ] 3.1 Storage: add a presigned POST to `src/services/storage.service.ts` using `@aws-sdk/s3-presigned-post`. Check the current API with Context7 first. The policy must pin:
+  - the exact key;
+  - the xlsx content type;
+  - `content-length-range` 1..`ReportFileMaxBytes`;
+  - a 15-minute expiry.
+
+  Add a head check that returns the object's size, or nothing if the object is missing. Verify with unit tests on `aws-sdk-client-mock` that cover the policy conditions and a missing object.
+- [ ] 3.2 Start upload: `POST /api/reports/jobs` takes JSON `{ reportYear, reportMonth, fileName }`, and `fileName` must end in `.xlsx`.
+  - Keep the manager roles and the skip-ahead guard.
+  - Create a `pending` job at a server-generated `<year>-<mm>/<uuid>.xlsx` key.
+  - Answer 201 with `{ reference, upload: { url, fields }, expiresAt, maxBytes }`.
+  - Remove `multer` and `@types/multer`.
+
+  Verify with controller and service tests for 201, 403, 409 (no job created) and 400, and check that `multer` is gone from `package.json` and `package-lock.json`.
+- [ ] 3.3 Submit and retry: add `POST /api/reports/jobs/{reference}/submit`.
+  - Only the uploader can submit; anyone else gets 403.
+  - If the file is missing, answer 409.
+  - Move the job from `pending` to `processing` with a condition on `pending`; if the job is no longer `pending`, answer 409.
+  - Await the ETL kickoff, with a 10 s fetch timeout in `etl.service.ts`.
+  - If the kickoff fails, mark the job `failed` with the reason and answer 502.
+  - Route retry through the same head check and kickoff. A job whose file is gone answers 409 and stays `failed`, and a failed kickoff leaves the job `failed`, not `processing`.
+
+  Verify with tests for every scenario in `specs/report-upload` "Submitting hands the file to the ETL" and "Retrying ends in a definite state". Add a regression test that fails if the kickoff runs after the response again.
+- [ ] 3.4 Cleanup: the report-file cleanup also takes `pending` jobs older than a day from `byStatus`. It deletes their object if there is one, and marks them `failed` with "Upload was not submitted". Verify with tests for both "Uploads never submitted are cleared" scenarios.
+- [ ] 3.5 Add a `CorsConfiguration` to `ReportsBucket` in `serverless.yml`: POST from `${param:allowedOrigins}`, any request header, max age 3600. Verify in the template from an owner-run `! npx sls package --stage dev`.
+- [ ] 3.6 Contract and docs:
+  - Rewrite `/reports/jobs` POST in `openapi.yaml` as JSON with the 201 body.
+  - Add `/reports/jobs/{reference}/submit` with 202, 403, 409 and 502.
+  - Document what `pending` means and the three-step flow.
+  - Run `npm run gen:api`.
+  - Update the README's upload notes.
+
+  Verify that the `api.d.ts` staleness test, `npm run verify` and `npm test` pass.
+- [ ] 3.7 After the owner deploys dev, check the flow on dev:
+  - start an upload and post a real xlsx to S3 with `curl` and the returned fields;
+  - a file over 10 MB and a post after expiry are both rejected by S3;
+  - a preflight from `http://localhost:5173` to the bucket is allowed;
+  - submit answers 502 on dev (no ETL), and the job is `failed` with the ETL reason;
+  - a second submit answers 409.
+
+## 4. ETL credentials per stage
+
+- [ ] 4.1 In `serverless.yml`, set `ETL_SERVICE_URL` and `ETL_API_KEY` on the functions from `${ssm:/vistaq/${sls:stage}/etl-service-url, ''}` and `${ssm:/vistaq/${sls:stage}/etl-api-key, ''}`. Update the env notes in `README.md` and `.claude/CLAUDE.md`. Verify:
+  - an owner-run `! npx sls package --stage dev` succeeds without the parameters;
+  - after the dev deploy, an internal route still answers 401.
+- [ ] 4.2 The owner creates `/vistaq/production/etl-api-key` as a long random SecureString, without printing it here, and gives it to the ETL author. Verify after the production deploy (7.2):
+  - the function's `ETL_API_KEY` is set, checked with a JMESPath `length()` so the value is never printed;
+  - `POST /api/reports/ingest` without the key answers 401.
+
+## 5. SES email for Cognito
+
+- [ ] 5.1 Replace `${env:SES_SOURCE_ARN}` and `${env:SES_FROM_ADDRESS}` in `serverless.yml` with:
+  - an `emailFrom` stage param;
+  - the ap-southeast-2 identity ARN built from `${aws:accountId}`.
+
+  `UseSes` tests `emailFrom`. Leave `emailFrom` unset on every stage for now. Verify with owner-run `sls package` for dev and staging that both still use `COGNITO_DEFAULT`. Then set `emailFrom` temporarily, re-run the package, and check that the template shows `DEVELOPER` with the Sydney `SourceArn`.
+- [ ] 5.2 Once 1.2–1.4 are done, set staging's `emailFrom: VistaQ <no-reply@vistaq.co>` and deploy staging through its workflow. Verify:
+  - `describe-user-pool` shows `DEVELOPER`;
+  - the owner receives a staging sign-in code from `no-reply@vistaq.co` that passes DKIM.
+- [ ] 5.3 Document the SES setup in the README:
+  - the `vistaq-email` stack;
+  - the sending policy;
+  - the DKIM records;
+  - the sandbox exit;
+  - why the region is Sydney;
+  - the 50-a-day default cap.
+
+  Verify that the README commands match `infra/README.md`.
+
+## 6. Production workflow
+
+- [ ] 6.1 Create the IAM role `vistaq-backend-deploy-production`. It trusts the GitHub OIDC provider for `repo:VistaQ/vistaq-backend:environment:production`, with the same permissions as `vistaq-backend-deploy-staging`. Verify the trust policy with `aws iam get-role`.
+- [ ] 6.2 Set up the `production` GitHub environment, after the owner confirms:
+  - set the `AWS_DEPLOY_ROLE_ARN` variable;
+  - the owner sets the `SERVERLESS_ACCESS_KEY` secret with `! gh secret set SERVERLESS_ACCESS_KEY --env production`;
+  - limit deployment branches to `main` and `staging`;
+  - leave the Vercel and Supabase secrets in place.
+
+  Verify with `gh api repos/VistaQ/vistaq-backend/environments/production`.
+- [ ] 6.3 Rewrite `.github/workflows/production.yml` on the `staging.yml` pattern:
+  - runs on a push to `main` and on `workflow_dispatch`;
+  - concurrency group `deploy-production` that never cancels;
+  - verify, test, OIDC credentials, then `npx sls deploy --stage production`.
+
+  Verify that it differs from `staging.yml` only in the trigger branch, the concurrency group, the environment and the stage.
+
+## 7. Production stack
+
+- [ ] 7.1 Add the production params:
+  - `allowedOrigins: [https://app.vistaq.co]`;
+  - `apiDomainName: api.vistaq.co`;
+  - `apiCertificateArn` from 1.5 (once it is `ISSUED`);
+  - no `emailFrom` yet.
+
+  Verify with an owner-run `! npx sls package --stage production` that the template has the domain and mapping, `Retain` tables and bucket, a deletion-protected pool and `COGNITO_DEFAULT`.
+- [ ] 7.2 Once this change is on `staging` and staging has deployed green, the owner dispatches the first production deploy with `! gh workflow run production.yml --ref staging`. Verify that the run succeeds and `vistaq-production` is `CREATE_COMPLETE`.
+- [ ] 7.3 Load production:
+  - run `TABLE_PREFIX=prod_vistaq_ npm run seed:reference`;
+  - the owner runs `! TABLE_PREFIX=prod_vistaq_ COGNITO_USER_POOL_ID=<prod pool> node scripts/create-admin.js <email> "<name>"`.
+
+  Verify that the point activity types and point configs exist in the `prod_vistaq_` tables.
+- [ ] 7.4 Check production before the cutover:
+  - `/health` on the execute-api URL;
+  - `curl --resolve api.vistaq.co:443:<regional domain IP> https://api.vistaq.co/health` answers 200 with a valid certificate;
+  - a preflight from `https://app.vistaq.co` is allowed, and one from `https://stg-app.vistaq.co` is refused;
+  - the owner signs in with an emailed code and `GET /auth/me` returns their admin;
+  - an upload is started, posted to S3 and submitted;
+  - public DNS for `api.vistaq.co` still points at Vercel.
+- [ ] 7.5 Once 5.2 has passed, set production's `emailFrom: VistaQ <no-reply@vistaq.co>` and redeploy production by dispatch from `staging`. Verify:
+  - the stack update finishes without replacing the user pool;
+  - the owner's production sign-in code comes from `no-reply@vistaq.co`.
+- [ ] 7.6 Add a "Production" section to the README:
+  - the stage params;
+  - the first-deploy order and why it must not roll back;
+  - the dispatch rule;
+  - loading and checking the stack;
+  - the cutover checklist, which is left to the next change.
+
+  Verify that every command in it is the one used in 7.1–7.5.
+
+## Workflow follow-up
+
+- Archive the change once every task is done and the specs are synced.
+- Cutover change, after the frontend signs off on `stg-api.vistaq.co`:
+  - decide on and run the Supabase data migration;
+  - point `api.vistaq.co` at the regional domain on Vercel;
+  - merge `staging` into `main`;
+  - release the frontend;
+  - drop `staging` from the production branch policy;
+  - remove the Vercel and Supabase secrets.
