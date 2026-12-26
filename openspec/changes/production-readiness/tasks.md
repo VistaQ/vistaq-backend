@@ -10,11 +10,18 @@
 
 ## 2. Runtime dependencies
 
-- [ ] 2.1 Before any upgrade, add a unit test for the `validate` middleware. It asserts the 400 body `{ message: 'Validation failed', formErrors, fieldErrors }` for a nested field error and for a form-level error. No test checks that body today. Verify that it passes on zod 4.3.6.
-- [ ] 2.2 Run `npm audit fix` without `--force`. It moves body-parser, path-to-regexp, proxy-addr and qs (all under express), and zod, to fixed versions. Verify:
+- [x] 2.1 Before any upgrade, add a unit test for the `validate` middleware. It asserts the 400 body `{ message: 'Validation failed', formErrors, fieldErrors }` for a nested field error and for a form-level error. No test checks that body today. Verify that it passes on zod 4.3.6. (done 2026-12-24: `tests/unit/validate.middleware.test.ts`, 4 tests passing on zod 4.3.6. It covers the parsed body replacing the request body, field errors with a nested error reported under its top-level field, a form error from a cross-field rule, and a non-validation error going to `next`.)
+- [x] 2.2 Run `npm audit fix` without `--force`. It moves body-parser, path-to-regexp, proxy-addr and qs (all under express), and zod, to fixed versions. Verify:
   - `npm audit --omit=dev` reports 0 vulnerabilities;
   - the 2.1 test still passes;
   - `npm run verify` and `npm test` pass.
+
+  (done 2026-12-24 with `npm audit fix --omit=dev`, then `npm ci` to restore the dev tools it pruned from `node_modules`. Only `package-lock.json` changed:
+  - body-parser 2.4.0, path-to-regexp 8.4.2, proxy-addr 2.0.8, qs 6.17.2 and zod 4.6.7;
+  - semver 7.8.6, a seventh advisory (under jsonwebtoken) published since the proposal;
+  - multer 2.5.0, until group 3 removes it.
+
+  `npm audit --omit=dev` reports 0. `npm run verify` passes, and `npm test` passes all 568 tests in 50 files, including the 2.1 test.)
 
 ## 3. Presigned report upload
 

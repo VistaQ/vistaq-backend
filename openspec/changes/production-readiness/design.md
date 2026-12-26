@@ -22,7 +22,7 @@
   - A failed kickoff on retry leaves the job `processing` forever.
   - The ETL callback URL is built from the incoming request (`baseUrlOf`), because `BACKEND_BASE_URL` was removed.
 - **ETL variables.** `serverless.yml` stopped passing `ETL_SERVICE_URL` and `ETL_API_KEY` in b501ca5. No deployed stage can authenticate the ETL, and the interim manual `/reports/ingest` is unusable.
-- **Audit.** `npm audit --omit=dev` reports 6 advisories. `npm audit fix` without `--force` resolves all six within the existing semver ranges.
+- **Audit.** `npm audit --omit=dev` reported 6 advisories when this change was written, and 7 by 2026-12-24 (semver under jsonwebtoken). `npm audit fix` without `--force` resolves all of them within the existing semver ranges.
 
 ## Goals / Non-Goals
 
@@ -140,13 +140,15 @@ Why it is built this way:
 
 ### D7. Dependencies are fixed without major upgrades
 
-- **Fix.** `npm audit fix` without `--force` updates the lockfile:
+- **Fix.** `npm audit fix --omit=dev`, without `--force`, updates the lockfile:
   - body-parser to 2.4.x;
   - path-to-regexp to 8.4.x;
   - proxy-addr to 2.0.8;
   - qs to 6.17.x;
+  - semver to 7.8.6;
   - zod to at least 4.6.6.
-- **multer** leaves with D5.
+- **Runtime only.** `--omit=dev` keeps the fix to runtime dependencies. It also prunes dev tools from `node_modules`, so `npm ci` restores them afterwards; the lockfile keeps every dev entry. The advisories in dev tooling (lint, test and seed packages) are out of scope here.
+- **multer** leaves with D5. Until then the fix moves it to 2.5.0.
 - **Checks.**
   - The 400 body is `{ message, formErrors, fieldErrors }`, built from zod's `flattenError`, and no test asserts it yet. A test for that body is added before the upgrade, so the upgrade is checked against it.
   - `npm audit --omit=dev` must report 0.
