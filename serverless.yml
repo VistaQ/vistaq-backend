@@ -25,6 +25,7 @@ params:
       - https://app.vistaq.co
     apiDomainName: api.vistaq.co
     apiCertificateArn: arn:aws:acm:ap-southeast-5:760013760993:certificate/17fe884f-c36d-4107-826e-45998b336e5e
+    lambdaBoundary: vistaq-production-lambda-boundary
 
 provider:
   name: aws
@@ -256,6 +257,20 @@ resources:
         - Fn::Equals:
             - ${param:apiDomainName, ''}
             - ''
+    HasLambdaBoundary:
+      Fn::Not:
+        - Fn::Equals:
+            - ${param:lambdaBoundary, ''}
+            - ''
+  extensions:
+    # provider.iam.role.permissionsBoundary does not accept Fn::If.
+    IamRoleLambdaExecution:
+      Properties:
+        PermissionsBoundary:
+          Fn::If:
+            - HasLambdaBoundary
+            - arn:aws:iam::${aws:accountId}:policy/${param:lambdaBoundary, ''}
+            - Ref: AWS::NoValue
   Resources:
     # vistaq.co's DNS is on Vercel, so the certificate is requested and
     # validated outside the stack and only its ARN is passed in.

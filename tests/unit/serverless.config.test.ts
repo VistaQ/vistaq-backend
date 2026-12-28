@@ -46,6 +46,7 @@ interface IServerlessConfig {
   functions: Record<string, { handler: string; events?: IRoute[] }>;
   resources: {
     Conditions: Record<string, unknown>;
+    extensions: Record<string, { Properties: Record<string, unknown> }>;
     Resources: Record<string, IResource>;
   };
 }
@@ -112,6 +113,30 @@ describe('serverless.yml stage configuration', () => {
     expect(dev.apiDomainName).toBeUndefined();
     expect(Resources.ApiDomainName.Condition).toBe('HasApiDomain');
     expect(Resources.ApiDomainMapping.Condition).toBe('HasApiDomain');
+  });
+});
+
+describe('serverless.yml permissions boundary', () => {
+  it('caps the function role on production, the only stage whose boundary exists', () => {
+    const { dev, staging, production } = config.params;
+
+    expect(production.lambdaBoundary).toBe('vistaq-production-lambda-boundary');
+    expect(dev.lambdaBoundary).toBeUndefined();
+    expect(staging.lambdaBoundary).toBeUndefined();
+    expect(config.resources.Conditions.HasLambdaBoundary).toEqual({
+      'Fn::Not': [{ 'Fn::Equals': ["${param:lambdaBoundary, ''}", ''] }],
+    });
+    expect(config.resources.extensions.IamRoleLambdaExecution).toEqual({
+      Properties: {
+        PermissionsBoundary: {
+          'Fn::If': [
+            'HasLambdaBoundary',
+            "arn:aws:iam::${aws:accountId}:policy/${param:lambdaBoundary, ''}",
+            { Ref: 'AWS::NoValue' },
+          ],
+        },
+      },
+    });
   });
 });
 
