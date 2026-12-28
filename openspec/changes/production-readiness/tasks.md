@@ -79,7 +79,13 @@
   (written 2026-12-28; the two variables are asserted in `serverless.config.test.ts`. Both checks above are still to run. The first also confirms that Serverless v4 falls back to `''` when an SSM parameter does not exist.)
 - [ ] 4.2 The owner creates `/vistaq/production/etl-api-key` as a long random SecureString, without printing it here, and gives it to the ETL author. Verify after the production deploy (7.2):
   - the function's `ETL_API_KEY` is set, checked with a JMESPath `length()` so the value is never printed;
-  - `POST /api/reports/ingest` without the key answers 401.
+  - `POST /api/reports/ingest` without the key answers 401;
+  - the same call with the key and an empty body, made by the owner, answers 400 and not 401.
+- [ ] 4.3 Let the ETL key reach the application: in `serverless.yml`, add `POST /api/reports/ingest` and `POST /api/reports/jobs/{reference}/complete` as routes without the Cognito authorizer. Verify:
+  - the unauthenticated-route list in `serverless.config.test.ts` has both;
+  - after the dev deploy, a call to each without a key answers 401 from the application (it has a `content-security-policy` header) and not from the gateway (`www-authenticate`).
+
+  (written 2026-12-28; the deploy check is still to run.)
 
 ## 5. SES email for Cognito
 

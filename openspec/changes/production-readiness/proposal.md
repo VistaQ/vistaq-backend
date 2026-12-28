@@ -32,7 +32,7 @@ This change gets a production stack ready to take over, so the cutover after the
   3. A new `POST /api/reports/jobs/{reference}/submit` checks the file and starts the ETL.
 
   The multipart upload and multer are removed. The ETL kickoff now finishes, or marks the job failed, before the response. Today it is fire-and-forget, and Lambda can freeze it before it completes. Uploads that are never submitted are cleared by the report-file cleanup.
-- **ETL credentials per stage.** `ETL_SERVICE_URL` and `ETL_API_KEY` come from per-stage SSM parameters resolved at deploy. Production can then accept the interim manual ingest now, and the HTTP ETL once it exists.
+- **ETL credentials per stage.** `ETL_SERVICE_URL` and `ETL_API_KEY` come from per-stage SSM parameters resolved at deploy. Production can then accept the interim manual ingest now, and the HTTP ETL once it exists. The ingest and job-complete routes skip the gateway's Cognito check, which rejected the ETL key before the application could read it.
 - **Dependencies.**
   - Fix the runtime advisories: body-parser, path-to-regexp, proxy-addr and qs (all under express), and zod. A seventh, semver under jsonwebtoken, was published before the fix landed and is fixed with them.
   - multer leaves with the upload change.

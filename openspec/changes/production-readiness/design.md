@@ -134,6 +134,7 @@ Why it is built this way:
 
   The owner creates the key as a SecureString and gives it to the ETL author. The framework resolves the parameters at deploy time, so local and CI deploys get the same values, and nothing lives in the repository or GitHub.
 - **Default.** A missing parameter falls back to `''`, which keeps today's behaviour: 401 on internal routes, and a clear kickoff error.
+- **Gateway.** `POST /api/reports/ingest` and `POST /api/reports/jobs/{reference}/complete` get their own routes without the Cognito authorizer, like `/api/internal/*`. Behind the catch-all route the gateway answered 401 to any ETL key before the function ran (found on staging, 2026-12-28). `internalKey` still guards both.
 - **Rejected: GitHub environment secrets.** They have the same trap as the SES env vars: a local deploy would blank them.
 - **Rejected for now: reading Secrets Manager at runtime.** It adds code, IAM and caching for two values.
 - **Trade-off.** The key is visible in the function's configuration to anyone with `lambda:GetFunctionConfiguration`.
