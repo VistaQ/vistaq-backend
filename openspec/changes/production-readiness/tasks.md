@@ -162,3 +162,4 @@
   - `npx vercel alias rm stg-api.vistaq.co --scope vistaq`, then replace the `stg-api` CNAME with the new target. Remove and add in one command, never leaving `stg-api` without its own record.
   - Point the client's staging build at `https://stg-api.vistaq.co` and alias it to `stg-app.vistaq.co`.
   - Remove `stg-appv2` from `allowedOrigins`, the `stg-apiv2` CNAME and validation record, the `stg-appv2` alias, and the `stg-apiv2` certificate (`40c8c606…`).
+  - In `vistaq_client`, remove `deploy-staging-v2.yml`, the `staging-v2` environment, the `BACKEND_URL` scoped to `feature/serverless-migrate`, and the `stg-appv2.vistaq.co` project domain bound to that branch.
