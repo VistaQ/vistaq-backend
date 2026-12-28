@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { Mock } from 'vitest';
 
 import reportJobService from '@src/services/reportJob.service';
@@ -71,6 +71,10 @@ beforeEach(() => {
   (storageService.signedDownloadUrl as Mock).mockResolvedValue('https://signed/get');
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('ReportJobService.createJob', () => {
   const start = () =>
     reportJobService.createJob({ uploadedBy: 'u1', fileName: 'may.xlsx', reportYear: 2026, reportMonth: 5 });
@@ -79,7 +83,8 @@ describe('ReportJobService.createJob', () => {
     (salesReportYtdRepository.findLatestUploadedMonth as Mock).mockResolvedValue(4);
     (storageService.presignedUpload as Mock).mockResolvedValue(UPLOAD);
     (reportJobRepository.insertJob as Mock).mockImplementation(async (data) => job(data));
-    const before = Date.now();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-05-02T14:30:00.000Z'));
 
     const result = await start();
 
@@ -97,9 +102,7 @@ describe('ReportJobService.createJob', () => {
       (reportJobRepository.insertJob as Mock).mock.invocationCallOrder[0],
     );
     expect(result).toMatchObject({ reference: REF, upload: UPLOAD, maxBytes: 10 * 1024 * 1024 });
-    const ttl = new Date(result.expiresAt).getTime() - before;
-    expect(ttl).toBeGreaterThan(899_000);
-    expect(ttl).toBeLessThanOrEqual(900_000);
+    expect(result.expiresAt).toBe('2026-05-02T14:45:00.000Z');
   });
 
   it('refuses to skip ahead a month and creates no job', async () => {
