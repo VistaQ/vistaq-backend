@@ -378,6 +378,10 @@ describe('serverless.yml Cognito resources', () => {
     expect(UserPoolClient.Properties.GenerateSecret).toBe(false);
   });
 
+  it('gives a user 15 minutes to enter the emailed code', () => {
+    expect(UserPoolClient.Properties.AuthSessionValidity).toBe(15);
+  });
+
   it('keeps a sign-in for 12 hours, because the API has no refresh route', () => {
     expect(UserPoolClient.Properties.AccessTokenValidity).toBe(12);
     expect(UserPoolClient.Properties.TokenValidityUnits.AccessToken).toBe('hours');

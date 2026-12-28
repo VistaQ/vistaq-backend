@@ -334,6 +334,8 @@ resources:
           - ALLOW_REFRESH_TOKEN_AUTH
         PreventUserExistenceErrors: ENABLED
         EnableTokenRevocation: true
+        # Minutes to enter the emailed code: Cognito's maximum, its default is 3.
+        AuthSessionValidity: 15
         # The API has no refresh route, so this is how long a sign-in lasts.
         # The app still checks sign-out and account status on every request.
         AccessTokenValidity: 12
