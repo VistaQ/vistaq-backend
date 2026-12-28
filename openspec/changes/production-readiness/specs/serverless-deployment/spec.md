@@ -27,7 +27,7 @@ The production stage SHALL deploy from the same `serverless.yml`, with retained 
 - **THEN** the response allows that origin
 
 #### Scenario: Other origins
-- **WHEN** a browser at `https://stg-app.vistaq.co` or on localhost sends a preflight request to the production API
+- **WHEN** a browser at `https://stg-appv2.vistaq.co` or on localhost sends a preflight request to the production API
 - **THEN** the response does not allow that origin
 
 #### Scenario: Custom domain

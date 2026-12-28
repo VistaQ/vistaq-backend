@@ -129,7 +129,7 @@
 - [ ] 7.4 Check production before the cutover:
   - `/health` on the execute-api URL;
   - `curl --resolve api.vistaq.co:443:<regional domain IP> https://api.vistaq.co/health` answers 200 with a valid certificate;
-  - a preflight from `https://app.vistaq.co` is allowed, and one from `https://stg-app.vistaq.co` is refused;
+  - a preflight from `https://app.vistaq.co` is allowed, and one from `https://stg-appv2.vistaq.co` is refused;
   - the owner signs in with an emailed code and `GET /auth/me` returns their admin;
   - an upload is started, posted to S3 and submitted;
   - public DNS for `api.vistaq.co` still points at Vercel.
@@ -148,10 +148,17 @@
 ## Workflow follow-up
 
 - Archive the change once every task is done and the specs are synced.
-- Cutover change, after the frontend signs off on `stg-api.vistaq.co`:
+- Cutover change, after the frontend signs off on `stg-appv2.vistaq.co` against `stg-apiv2.vistaq.co`:
   - decide on and run the Supabase data migration;
   - point `api.vistaq.co` at the regional domain on Vercel;
   - merge `staging` into `main`;
   - release the frontend;
   - drop `staging` from the production branch policy;
   - remove the Vercel and Supabase secrets.
+- Staging moves back to `stg-api.vistaq.co` and `stg-app.vistaq.co` only when the owner gives the go. Until then those names serve the old Vercel backend and client, which `demo-app.vistaq.co` also uses.
+  - Before the switch, decide where `demo-app` goes. It reads the `demo-app` tenant from the staging Supabase data through `stg-api`.
+  - Check the `stg-api` certificate (`7c4c102e…`) is still `ISSUED`. Once the stack stops using it, ACM does not renew it, and it expires 2027-05-31. A new request for the same name reuses the `_1866….stg-api` validation record, so keep that record.
+  - In the staging params, set `apiDomainName: stg-api.vistaq.co` with that certificate, and add `https://stg-app.vistaq.co` to `allowedOrigins`. Deploy through `staging.yml`, then read the new `ApiDomainTarget`. The `stg-apiv2` custom domain goes away in that deploy, so staging is down until DNS moves.
+  - `npx vercel alias rm stg-api.vistaq.co --scope vistaq`, then replace the `stg-api` CNAME with the new target. Remove and add in one command, never leaving `stg-api` without its own record.
+  - Point the client's staging build at `https://stg-api.vistaq.co` and alias it to `stg-app.vistaq.co`.
+  - Remove `stg-appv2` from `allowedOrigins`, the `stg-apiv2` CNAME and validation record, the `stg-appv2` alias, and the `stg-apiv2` certificate (`40c8c606…`).

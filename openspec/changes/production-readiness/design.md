@@ -166,7 +166,7 @@ After the first deploy:
 3. Run the checks:
    - `/health` on the execute-api URL;
    - `/health` through `curl --resolve` on `api.vistaq.co`;
-   - a preflight from `https://app.vistaq.co` is allowed, and one from `https://stg-app.vistaq.co` is refused;
+   - a preflight from `https://app.vistaq.co` is allowed, and one from `https://stg-appv2.vistaq.co` is refused;
    - the owner signs in with an emailed code and calls `GET /auth/me`;
    - an upload is started, posted to S3 and submitted.
 
