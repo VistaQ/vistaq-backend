@@ -33,7 +33,7 @@ const template = load(
   read('infra/deploy-role.yml').replace(/!(Sub|Ref|GetAtt|If|Not|Equals) ?/g, ''),
 ) as IDeployRoleTemplate;
 const serverless = load(read('serverless.yml')) as {
-  params: { production: { lambdaBoundary: string } };
+  params: Record<string, { lambdaBoundary: string }>;
   provider: { iam: { role: { statements: { Action: string[] }[] } } };
 };
 
@@ -44,9 +44,9 @@ const actionsOf = (statements: IStatement[]): string[] =>
   statements.flatMap((s) => s.Action);
 
 describe('infra/deploy-role.yml permissions boundary', () => {
-  it('has the name production gives its function role', () => {
-    expect(boundary.ManagedPolicyName.replace('${Stage}', 'production')).toBe(
-      serverless.params.production.lambdaBoundary,
+  it.each(['staging', 'production'])('has the name %s gives its function role', (stage) => {
+    expect(boundary.ManagedPolicyName.replace('${Stage}', stage)).toBe(
+      serverless.params[stage].lambdaBoundary,
     );
   });
 

@@ -117,12 +117,12 @@ describe('serverless.yml stage configuration', () => {
 });
 
 describe('serverless.yml permissions boundary', () => {
-  it('caps the function role on production, the only stage whose boundary exists', () => {
+  it('caps the function role on staging and production, and leaves dev without one', () => {
     const { dev, staging, production } = config.params;
 
     expect(production.lambdaBoundary).toBe('vistaq-production-lambda-boundary');
+    expect(staging.lambdaBoundary).toBe('vistaq-staging-lambda-boundary');
     expect(dev.lambdaBoundary).toBeUndefined();
-    expect(staging.lambdaBoundary).toBeUndefined();
     expect(config.resources.Conditions.HasLambdaBoundary).toEqual({
       'Fn::Not': [{ 'Fn::Equals': ["${param:lambdaBoundary, ''}", ''] }],
     });
