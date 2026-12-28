@@ -107,6 +107,16 @@ What to know before running it:
 
 `npm run seed:api:snapshot -- save --stage <stage>` saves every table and the user pool's usernames to `scripts/seed-api/.runs/<stage>.snapshot.json`. `npm run seed:api:snapshot -- diff --stage <stage>` compares the stage with that save. Save one before seeding, and diff after a reset to confirm the stage is back where it was. Snapshots hold real stage data, which is why they stay in the gitignored folder.
 
+## Report Uploads
+
+A monthly sales report goes straight from the browser to the reports bucket, never through the API:
+
+1. `POST /api/reports/jobs` with `{ reportYear, reportMonth, fileName }` creates a `pending` job and returns a signed upload target (`upload.url` and `upload.fields`). The target works for 15 minutes and takes one xlsx file of up to `REPORT_FILE_MAX_BYTES` (10 MB unless set).
+2. The browser posts the fields, then the file as the last field named `file`, to `upload.url`.
+3. `POST /api/reports/jobs/{reference}/submit` checks the file arrived and hands it to the ETL. It answers 202 once the ETL accepts the job, or 502 after marking the job `failed`.
+
+The bucket accepts those posts only from the stage's `allowedOrigins`. A local frontend on another port therefore has to use an origin in the dev list (`http://localhost:5173`), because the dev-server proxy does not cover this request. A job still `pending` a day after it started is marked `failed` ("Upload was not submitted") by the report-file cleanup, which also deletes its file.
+
 ## Additional Notes
 
 - If `npm run dev` gives you issues with bcrypt on MacOS you may need to run: `npm rebuild bcrypt --build-from-source`.
