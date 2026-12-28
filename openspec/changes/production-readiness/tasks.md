@@ -62,7 +62,7 @@
   - Update the README's upload notes.
 
   Verify that the `api.d.ts` staleness test, `npm run verify` and `npm test` pass.
-- [ ] 3.7 After the owner deploys dev, check the flow on dev:
+- [x] 3.7 After the owner deploys dev, check the flow on dev:
   - start an upload and post a real xlsx to S3 with `curl` and the returned fields;
   - a file over 10 MB and a post after expiry are both rejected by S3;
   - a preflight from `http://localhost:5173` to the bucket is allowed;
@@ -70,22 +70,24 @@
   - submit answers 502 on dev (no ETL), and the job is `failed` with the ETL reason;
   - a second submit answers 409.
 
+  (done 2026-12-28 on dev: every check above passed, with a temporary master trainer that was removed afterwards. The expiry was checked in two parts instead of waiting 15 minutes: the policy the API signs expires after 15 minutes, and S3 accepted a 15-second link on the same bucket before its expiry and answered 403 "Policy expired" after it.)
+
 ## 4. ETL credentials per stage
 
-- [ ] 4.1 In `serverless.yml`, set `ETL_SERVICE_URL` and `ETL_API_KEY` on the functions from `${ssm:/vistaq/${sls:stage}/etl-service-url, ''}` and `${ssm:/vistaq/${sls:stage}/etl-api-key, ''}`. Update the env notes in `README.md` and `.claude/CLAUDE.md`. Verify:
+- [x] 4.1 In `serverless.yml`, set `ETL_SERVICE_URL` and `ETL_API_KEY` on the functions from `${ssm:/vistaq/${sls:stage}/etl-service-url, ''}` and `${ssm:/vistaq/${sls:stage}/etl-api-key, ''}`. Update the env notes in `README.md` and `.claude/CLAUDE.md`. Verify:
   - an owner-run `! npx sls package --stage dev` succeeds without the parameters;
   - after the dev deploy, an internal route still answers 401.
 
-  (written 2026-12-28; the two variables are asserted in `serverless.config.test.ts`. The dev package succeeded without the parameters, and both variables are empty. The 401 check after the dev deploy is still to run.)
+  (done 2026-12-28; the two variables are asserted in `serverless.config.test.ts`. The dev package and deploy succeeded without the parameters, both variables are empty on `vistaq-dev-api`, and `POST /api/internal/cleanup-old-report-files` answers 401.)
 - [ ] 4.2 The owner creates `/vistaq/production/etl-api-key` as a long random SecureString, without printing it here, and gives it to the ETL author. Verify after the production deploy (7.2):
   - the function's `ETL_API_KEY` is set, checked with a JMESPath `length()` so the value is never printed;
   - `POST /api/reports/ingest` without the key answers 401;
   - the same call with the key and an empty body, made by the owner, answers 400 and not 401.
-- [ ] 4.3 Let the ETL key reach the application: in `serverless.yml`, add `POST /api/reports/ingest` and `POST /api/reports/jobs/{reference}/complete` as routes without the Cognito authorizer. Verify:
+- [x] 4.3 Let the ETL key reach the application: in `serverless.yml`, add `POST /api/reports/ingest` and `POST /api/reports/jobs/{reference}/complete` as routes without the Cognito authorizer. Verify:
   - the unauthenticated-route list in `serverless.config.test.ts` has both;
   - after the dev deploy, a call to each without a key answers 401 from the application (it has a `content-security-policy` header) and not from the gateway (`www-authenticate`).
 
-  (written 2026-12-28; the deploy check is still to run.)
+  (done 2026-12-28; on dev, both routes answer a call without a key with the application's 401.)
 
 ## 5. SES email for Cognito
 
