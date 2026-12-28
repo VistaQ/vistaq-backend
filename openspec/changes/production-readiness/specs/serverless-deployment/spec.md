@@ -53,15 +53,15 @@ Staging SHALL deploy on every push to `staging`, and production on every push to
 - **WHEN** a second production deploy starts while one is running
 - **THEN** the second waits until the first finishes
 
-### Requirement: Production deploy role is limited to production
-The production deploy role SHALL be able to change only production's own resources, and SHALL NOT be able to read or delete stored data directly. It SHALL be able to create the function role only with the production permissions boundary on it. Until the HTTP API's id is known, after the first deploy, the role MAY reach other HTTP APIs in the region.
+### Requirement: Deploy roles are limited to their stage
+Staging and production SHALL each have their own deploy role, which can change only that stage's resources and cannot read or delete stored data directly. A deploy role SHALL be able to write the function role only with the stage's permissions boundary on it. Until a stage's HTTP API id is known, after its first deploy, its role MAY reach other HTTP APIs in the region.
 
-#### Scenario: Production role used against another stage
-- **WHEN** the production deploy role tries to change a staging table, function or user pool
+#### Scenario: Role used against the other stage
+- **WHEN** the staging deploy role tries to change a production table, function or stack, or the production role a staging one
 - **THEN** AWS denies the request
 
 #### Scenario: Function role without the boundary
-- **WHEN** the production deploy role tries to create the function role without the production permissions boundary, or to remove the boundary
+- **WHEN** a deploy role tries to create the function role without the stage's permissions boundary, or to remove the boundary
 - **THEN** AWS denies the request
 
 ### Requirement: ETL credentials per stage

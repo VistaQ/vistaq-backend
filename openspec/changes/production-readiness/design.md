@@ -11,7 +11,7 @@
   - The only ACM certificate in the region is for `stg-api.vistaq.co`.
 - **Production workflow.** `.github/workflows/production.yml` is still the Vercel and Supabase deploy.
   - The `production` GitHub environment has no branch policy and no AWS variables.
-  - There is no `vistaq-backend-deploy-production` role yet.
+  - There is no production deploy role yet, and staging's, `vistaq-backend-deploy-staging`, has `AdministratorAccess`.
 - **SES.** The user pool's email config reads `${env:SES_SOURCE_ARN}` and `${env:SES_FROM_ADDRESS}`. Neither is set anywhere, so every pool uses `COGNITO_DEFAULT`.
   - Cognito sends email OTP with that default today: dev issued an `EMAIL_OTP` challenge on 2026-12-07.
   - Cognito's Region table lists Malaysia as an *Alternate Region* pool. For `DEVELOPER` sending it needs an identity in the first listed SES region, Asia Pacific (Sydney), and the identity must trust Cognito's service principal for ap-southeast-5.
@@ -33,7 +33,6 @@
 **Non-Goals:**
 - The cutover itself: DNS at Vercel, merging to `main`, the frontend release, and migrating Supabase data.
 - A separate AWS account for production.
-- Narrowing staging's deploy role. It keeps `AdministratorAccess` in this change. It shares the account with production, so it has to move to `infra/deploy-role.yml` before production holds real data (see the follow-up in `tasks.md`).
 - An audit gate in CI.
 - A scheduler for the report-file cleanup.
 - Building the HTTP ETL.
@@ -67,15 +66,17 @@ A rollback on first create leaves the retained tables, bucket and user pool behi
   - `npm ci`, `npm run verify`, `npm test`;
   - `aws-actions/configure-aws-credentials` with `vars.AWS_DEPLOY_ROLE_ARN`;
   - `npx sls deploy --stage production`.
-- **Role.** The new `vistaq-backend-deploy-production` trusts `repo:VistaQ/vistaq-backend:environment:production` through the existing GitHub OIDC provider. `infra/deploy-role.yml` creates it, one stack per stage, together with a permissions boundary for the stage's functions.
+- **Role.** The new `vistaq-deploy-production` trusts `repo:VistaQ/vistaq-backend:environment:production` through the existing GitHub OIDC provider. `infra/deploy-role.yml` creates it, one stack per stage, together with a permissions boundary for the stage's functions.
   - **Limits.** It can change only resources named for its stage (`vistaq-production-*`, `prod_vistaq_*`, `api.vistaq.co`). It cannot read table data, report files or users, and it cannot delete the stack, a table, the reports bucket or the user pool.
   - **User pool.** Its id is random, so the role is limited by the `STAGE` tag that Serverless puts on every stack.
   - **HTTP API.** Its id is random too, and AWS does not document that an HTTP API's routes and integrations inherit its tags. So the role reaches every HTTP API in the region until `HttpApiId` is set, right after the first deploy.
-  - **Boundary.** The deploy has to create the functions' role. Without a cap it could give that role admin rights and run code with it. So it can only write that one role, and only with `vistaq-production-lambda-boundary` on it. `serverless.yml` adds the boundary where a stage sets `lambdaBoundary`, which only production does.
+  - **Boundary.** The deploy has to create the functions' role. Without a cap it could give that role admin rights and run code with it. So it can only write that one role, and only with `vistaq-production-lambda-boundary` on it. `serverless.yml` adds the boundary where a stage sets `lambdaBoundary`, which staging and production do.
   - **What stays possible.** The role deploys code, and that code can read production's data. The branch policy and review are the guard for that.
   - **Shared bucket.** Serverless calls `CreateBucket` on its shared deployment bucket on every deploy and stops if that is denied, so the role allows it on that bucket name. Its files are limited to `serverless/vistaq/production/`.
-  - **Rejected: `AdministratorAccess`**, as staging has. It reaches everything in the account.
+  - **Staging gets the same.** `vistaq-deploy-staging` comes from the same template, so neither stage's workflow can change the other. The boundary was put on staging's existing function role by hand, because the limited role may only write to a function role that has it.
+  - **Rejected: `AdministratorAccess`**, as staging's old role has. It reaches everything in the account.
   - **Rejected: `PowerUserAccess`.** It cannot create the functions' role, so the first deploy would fail, and it can still read and delete every stage's data.
+- **Variable.** Each GitHub environment has its own `AWS_DEPLOY_ROLE_ARN`. The repository-wide one still names staging's old role, as a fallback until 6.4.
 - **Branch policy.** The `production` environment's deployment branches are limited to `main` and `staging`.
   - The first deploy is `gh workflow run production.yml --ref staging`. A dispatch runs the copy of the file on that branch, and the file already exists on the default branch, so the dispatch is accepted.
   - The cutover change removes `staging` from the policy.

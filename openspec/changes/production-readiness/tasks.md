@@ -113,7 +113,7 @@
 
 ## 6. Production workflow
 
-- [ ] 6.1 Create the deploy role `vistaq-backend-deploy-production` and the boundary `vistaq-production-lambda-boundary` from `infra/deploy-role.yml`, after the owner confirms. The role trusts the GitHub OIDC provider for `repo:VistaQ/vistaq-backend:environment:production`, and is limited to production's own resources (D3). The commands are in `infra/README.md`. Verify, in this order:
+- [x] 6.1 Create the deploy role `vistaq-deploy-production` and the boundary `vistaq-production-lambda-boundary` from `infra/deploy-role.yml`, after the owner confirms. The role trusts the GitHub OIDC provider for `repo:VistaQ/vistaq-backend:environment:production`, and is limited to production's own resources (D3). The commands are in `infra/README.md`. Verify, in this order:
   - owner-run `sls package` for dev and production: only production's function role has the boundary;
   - the rehearsal: a throwaway `rehearsal` stage deploys from nothing with its own copy of the role, then updates with `emailFrom` set;
   - on that stage, the API creates a user and starts a report upload, so the boundary does not block the functions;
@@ -126,20 +126,21 @@
   - with real calls, the role could not remove or swap the boundary, attach another policy, read rows or users, or read staging. With `HttpApiId` set, it could not reach dev's API;
   - the stage, its role stack and the params block are removed. `AWSServiceRoleForAmazonCognitoIdpEmailService` stays, because 5.2 and 7.5 need it.
 
-  Still to do: create production's stack and check its trust policy.)
-- [ ] 6.2 Set up the `production` GitHub environment, after the owner confirms:
-  - set the `AWS_DEPLOY_ROLE_ARN` variable;
-  - the owner sets the `SERVERLESS_ACCESS_KEY` secret with `! gh secret set SERVERLESS_ACCESS_KEY --env production`;
-  - limit deployment branches to `main` and `staging`;
-  - leave the Vercel and Supabase secrets in place.
+  Done 2026-12-29: stacks `vistaq-deploy-production` and, on the owner's decision, `vistaq-deploy-staging` are `CREATE_COMPLETE`. Each role trusts only its own GitHub environment. AWS's policy simulator allows each role on its own stage and refuses it on the other. The boundary is on staging's function role, and `stg-apiv2.vistaq.co` kept reading data with it.)
+- [x] 6.2 Set up the GitHub environments, after the owner confirms:
+  - set `AWS_DEPLOY_ROLE_ARN` on `production` to `vistaq-deploy-production`, and on `staging` to `vistaq-deploy-staging`;
+  - limit `production`'s deployment branches to `main` and `staging`;
+  - leave the Vercel and Supabase secrets in place. `SERVERLESS_ACCESS_KEY` needs nothing: it is already a repository secret.
 
-  Verify with `gh api repos/VistaQ/vistaq-backend/environments/production`.
+  Verify with `gh api repos/VistaQ/vistaq-backend/environments/production`. (done 2026-12-29: both variables and the two branch policies read back as set.)
 - [x] 6.3 Rewrite `.github/workflows/production.yml` on the `staging.yml` pattern:
   - runs on a push to `main` and on `workflow_dispatch`;
   - concurrency group `deploy-production` that never cancels;
   - verify, test, OIDC credentials, then `npx sls deploy --stage production`.
 
   Verify that it differs from `staging.yml` only in the trigger branch, the concurrency group, the environment and the stage. (done 2026-12-28: `diff` shows those four lines and the workflow name.)
+
+- [ ] 6.4 Finish moving staging to `vistaq-deploy-staging`: after the next staging deploy, check that it succeeded with the new role (CloudTrail) and that `/health` answers 200. Then, after the owner confirms, delete the old `vistaq-backend-deploy-staging` role and the repository-wide `AWS_DEPLOY_ROLE_ARN` variable. The old role still trusts the `staging` environment and has `AdministratorAccess`, so a staging workflow can reach production until it is gone. To go back before that, remove the `staging` environment's variable.
 
 ## 7. Production stack
 
@@ -152,7 +153,7 @@
   Verify with an owner-run `! npx sls package --stage production` that the template has the domain and mapping, `Retain` tables and bucket, a deletion-protected pool and `COGNITO_DEFAULT`.
 
   (done 2026-12-28, after `describe-certificate` showed the 1.5 certificate `ISSUED` for `api.vistaq.co`; the params are asserted in `serverless.config.test.ts`. The owner-run production package has the domain and mapping, `Retain` on the tables and bucket, a deletion-protected pool and `COGNITO_DEFAULT`.)
-- [ ] 7.2 Once 6.1 and 6.2 are done, this change is on `staging` and staging has deployed green, the owner dispatches the first production deploy with `! gh workflow run production.yml --ref staging`. Verify that the run succeeds and `vistaq-production` is `CREATE_COMPLETE`. Then set `HttpApiId` on the `vistaq-deploy-production` stack, as `infra/README.md` describes.
+- [ ] 7.2 Once 6.4 is done, this change is on `staging` and staging has deployed green, the owner dispatches the first production deploy with `! gh workflow run production.yml --ref staging`. Verify that the run succeeds and `vistaq-production` is `CREATE_COMPLETE`. Then set `HttpApiId` on the `vistaq-deploy-production` stack, as `infra/README.md` describes.
 - [ ] 7.3 Load production:
   - run `TABLE_PREFIX=prod_vistaq_ npm run seed:reference`;
   - the owner runs `! TABLE_PREFIX=prod_vistaq_ COGNITO_USER_POOL_ID=<prod pool> node scripts/create-admin.js <email> "<name>"`.
@@ -179,7 +180,6 @@
 
 ## Workflow follow-up
 
-- Before production holds real data, move staging's deploy role from `AdministratorAccess` to `infra/deploy-role.yml`, and limit the `staging` GitHub environment to the `staging` branch. Until then a staging workflow can reach production's data.
 - Archive the change once every task is done and the specs are synced.
 - Cutover change, after the frontend signs off on `stg-appv2.vistaq.co` against `stg-apiv2.vistaq.co`:
   - decide on and run the Supabase data migration;
