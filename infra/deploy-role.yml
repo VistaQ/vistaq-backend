@@ -317,6 +317,8 @@ Resources:
                 Resource:
                   - !Sub arn:aws:apigateway:${AWS::Region}::/apis
                   - !Sub arn:aws:apigateway:${AWS::Region}::/domainnames
+              # A tagged stage needs TagResource, which AWS's IAM action list for
+              # API Gateway leaves out.
               - Sid: Api
                 Effect: Allow
                 Action:
@@ -326,6 +328,8 @@ Resources:
                   - apigateway:PATCH
                   - apigateway:POST
                   - apigateway:PUT
+                  - apigateway:TagResource
+                  - apigateway:UntagResource
                 Resource:
                   - !Sub arn:aws:apigateway:${AWS::Region}::/apis/${HttpApiId}
                   - !Sub arn:aws:apigateway:${AWS::Region}::/apis/${HttpApiId}/*
