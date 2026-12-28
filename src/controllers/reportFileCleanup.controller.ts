@@ -16,6 +16,7 @@ export interface ICleanupOldReportFilesRes extends IBaseRes {
   data: {
     deletedCount: number;
     failedCount: number;
+    abandonedCount: number;
   };
 }
 
@@ -41,6 +42,7 @@ class ReportFileCleanupController {
         data: {
           deletedCount: result.deletedCount,
           failedCount: result.failedCount,
+          abandonedCount: result.abandonedCount,
         },
       };
       res.status(HttpStatusCodes.OK).json(body);

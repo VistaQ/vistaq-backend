@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 
-import { DynamoDBDocumentClient, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
 
 import reportJobRepository from '@src/repositories/reportJob.repository';
@@ -61,5 +61,26 @@ describe('ReportJobRepository.markFailedFrom', () => {
     ddb.on(UpdateCommand).rejects(conditionFailure);
 
     await expect(reportJobRepository.markFailedFrom(REF, 'pending', 'x')).resolves.toBe(false);
+  });
+});
+
+describe('ReportJobRepository.findJobFilesOlderThan', () => {
+  it('queries byStatus for the given status before the cutoff and skips cleared files', async () => {
+    ddb.on(QueryCommand).resolves({
+      Items: [
+        { reference: 'A', storage_path: '2026-05/a.xlsx' },
+        { reference: 'B', storage_path: '' },
+      ],
+    });
+
+    const files = await reportJobRepository.findJobFilesOlderThan('pending', '2026-12-27T00:00:00.000Z');
+
+    expect(files).toEqual([{ reference: 'A', storage_path: '2026-05/a.xlsx' }]);
+    const input = ddb.commandCalls(QueryCommand)[0].args[0].input;
+    expect(input.IndexName).toBe('byStatus');
+    expect(input.ExpressionAttributeValues).toEqual({
+      ':status': 'pending',
+      ':cutoff': '2026-12-27T00:00:00.000Z',
+    });
   });
 });

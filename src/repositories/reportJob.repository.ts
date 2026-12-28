@@ -156,14 +156,15 @@ class ReportJobRepository {
     }
   }
 
-  async findCompletedJobsOlderThan(
+  async findJobFilesOlderThan(
+    status: ReportJobStatus,
     cutoff: string,
   ): Promise<{ reference: string; storage_path: string }[]> {
     try {
       const items = await reportJobs.queryAll({
         index: 'byStatus',
         keyCondition: 'status = :status AND created_at < :cutoff',
-        values: { ':status': 'completed', ':cutoff': cutoff },
+        values: { ':status': status, ':cutoff': cutoff },
       });
       return items
         .filter((item) => item.storage_path !== '')
@@ -173,7 +174,7 @@ class ReportJobRepository {
         }));
     } catch (error) {
       return handleRepositoryError(
-        'ReportJobRepository.findCompletedJobsOlderThan',
+        'ReportJobRepository.findJobFilesOlderThan',
         error,
       );
     }

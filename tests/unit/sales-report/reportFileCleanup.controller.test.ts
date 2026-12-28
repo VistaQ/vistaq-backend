@@ -32,7 +32,7 @@ describe('ReportFileCleanupController.cleanupOldReportFiles', () => {
   it('delegates to the service and returns 200 with the counts', async () => {
     (
       reportFileCleanupService.cleanupOldReportFiles as Mock
-    ).mockResolvedValue({ deletedCount: 7, failedCount: 1 });
+    ).mockResolvedValue({ deletedCount: 7, failedCount: 1, abandonedCount: 2 });
 
     const res = mkRes();
     const next = vi.fn() as unknown as NextFunction;
@@ -49,7 +49,7 @@ describe('ReportFileCleanupController.cleanupOldReportFiles', () => {
     expect(res.status).toHaveBeenCalledWith(HttpStatusCodes.OK);
     expect(res.json).toHaveBeenCalledWith({
       success: true,
-      data: { deletedCount: 7, failedCount: 1 },
+      data: { deletedCount: 7, failedCount: 1, abandonedCount: 2 },
     });
     expect(next).not.toHaveBeenCalled();
   });
