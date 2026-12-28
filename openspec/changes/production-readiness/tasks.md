@@ -49,9 +49,9 @@
 
   Verify with tests for every scenario in `specs/report-upload` "Submitting hands the file to the ETL" and "Retrying ends in a definite state". Add a regression test that fails if the kickoff runs after the response again.
 - [x] 3.4 Cleanup: the report-file cleanup also takes `pending` jobs older than a day from `byStatus`. It deletes their object if there is one, and marks them `failed` with "Upload was not submitted". Verify with tests for both "Uploads never submitted are cleared" scenarios.
-- [ ] 3.5 Add a `CorsConfiguration` to `ReportsBucket` in `serverless.yml`: POST from `${param:allowedOrigins}`, any request header, max age 3600. Verify in the template from an owner-run `! npx sls package --stage dev`.
+- [x] 3.5 Add a `CorsConfiguration` to `ReportsBucket` in `serverless.yml`: POST from `${param:allowedOrigins}`, any request header, max age 3600. Verify in the template from an owner-run `! npx sls package --stage dev`.
 
-  (written 2026-12-28 with the `s3:ListBucket` grant on the bucket ARN; both are asserted in `serverless.config.test.ts`. Still to check in the package output:
+  (done 2026-12-28: the owner-run dev package has the CORS rule and the `s3:ListBucket` grant. The bundle has a bare `require("@aws-sdk/s3-presigned-post")` and the zip has no copy, so it comes from the runtime: AWS's `lambda/nodejs:22` image ships 3.1105.0, signs a POST with it, and starts the packaged function, which answers `/health`. What was checked:
   - the template has the CORS rule and the `s3:ListBucket` statement;
   - `@aws-sdk/s3-presigned-post` reaches the function. Serverless v4 leaves `@aws-sdk/*` external by default on nodejs18 and later, so it then has to come from the Lambda runtime. If the handler bundle has a bare `require("@aws-sdk/s3-presigned-post")` and the zip has no copy, confirm the nodejs22.x runtime ships it, or bundle it. Without it the function fails at startup and every route breaks.)
 - [x] 3.6 Contract and docs:
@@ -76,7 +76,7 @@
   - an owner-run `! npx sls package --stage dev` succeeds without the parameters;
   - after the dev deploy, an internal route still answers 401.
 
-  (written 2026-12-28; the two variables are asserted in `serverless.config.test.ts`. Both checks above are still to run. The first also confirms that Serverless v4 falls back to `''` when an SSM parameter does not exist.)
+  (written 2026-12-28; the two variables are asserted in `serverless.config.test.ts`. The dev package succeeded without the parameters, and both variables are empty. The 401 check after the dev deploy is still to run.)
 - [ ] 4.2 The owner creates `/vistaq/production/etl-api-key` as a long random SecureString, without printing it here, and gives it to the ETL author. Verify after the production deploy (7.2):
   - the function's `ETL_API_KEY` is set, checked with a JMESPath `length()` so the value is never printed;
   - `POST /api/reports/ingest` without the key answers 401;
@@ -95,7 +95,7 @@
 
   `UseSes` tests `emailFrom`. Leave `emailFrom` unset on every stage for now. Verify with owner-run `sls package` for dev and staging that both still use `COGNITO_DEFAULT`. Then set `emailFrom` temporarily, re-run the package, and check that the template shows `DEVELOPER` with the Sydney `SourceArn`.
 
-  (written 2026-12-28; the condition, sender and identity ARN are asserted in `serverless.config.test.ts`, and so is that `serverless.yml` reads no `${env:...}` value. The package checks are still to run.)
+  (written 2026-12-28; the condition, sender and identity ARN are asserted in `serverless.config.test.ts`, and so is that `serverless.yml` reads no `${env:...}` value. The dev package uses `COGNITO_DEFAULT`. Still to run: the staging package, and the dev package with a temporary `emailFrom`.)
 - [ ] 5.2 Once 1.2–1.4 are done, set staging's `emailFrom: VistaQ <no-reply@vistaq.co>` and deploy staging through its workflow. Verify:
   - `describe-user-pool` shows `DEVELOPER`;
   - the owner receives a staging sign-in code from `no-reply@vistaq.co` that passes DKIM.
