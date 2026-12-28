@@ -74,9 +74,9 @@ A rollback on first create leaves the retained tables, bucket and user pool behi
   - **What stays possible.** The role deploys code, and that code can read production's data. The branch policy and review are the guard for that.
   - **Shared bucket.** Serverless calls `CreateBucket` on its shared deployment bucket on every deploy and stops if that is denied, so the role allows it on that bucket name. Its files are limited to `serverless/vistaq/production/`.
   - **Staging gets the same.** `vistaq-deploy-staging` comes from the same template, so neither stage's workflow can change the other. The boundary was put on staging's existing function role by hand, because the limited role may only write to a function role that has it.
-  - **Rejected: `AdministratorAccess`**, as staging's old role has. It reaches everything in the account.
+  - **Rejected: `AdministratorAccess`**, as staging's old role had. It reaches everything in the account.
   - **Rejected: `PowerUserAccess`.** It cannot create the functions' role, so the first deploy would fail, and it can still read and delete every stage's data.
-- **Variable.** Each GitHub environment has its own `AWS_DEPLOY_ROLE_ARN`. The repository-wide one still names staging's old role, as a fallback until 6.4.
+- **Variable.** Each GitHub environment has its own `AWS_DEPLOY_ROLE_ARN`. There is no repository-wide one, so an environment without it cannot deploy.
 - **Branch policy.** The `production` environment's deployment branches are limited to `main` and `staging`.
   - The first deploy is `gh workflow run production.yml --ref staging`. A dispatch runs the copy of the file on that branch, and the file already exists on the default branch, so the dispatch is accepted.
   - The cutover change removes `staging` from the policy.

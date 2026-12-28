@@ -140,7 +140,9 @@
 
   Verify that it differs from `staging.yml` only in the trigger branch, the concurrency group, the environment and the stage. (done 2026-12-28: `diff` shows those four lines and the workflow name.)
 
-- [ ] 6.4 Finish moving staging to `vistaq-deploy-staging`: after the next staging deploy, check that it succeeded with the new role (CloudTrail) and that `/health` answers 200. Then, after the owner confirms, delete the old `vistaq-backend-deploy-staging` role and the repository-wide `AWS_DEPLOY_ROLE_ARN` variable. The old role still trusts the `staging` environment and has `AdministratorAccess`, so a staging workflow can reach production until it is gone. To go back before that, remove the `staging` environment's variable.
+- [x] 6.4 Finish moving staging to `vistaq-deploy-staging`: after the next staging deploy, check that it succeeded with the new role (CloudTrail) and that `/health` answers 200. Then, after the owner confirms, delete the old `vistaq-backend-deploy-staging` role and the repository-wide `AWS_DEPLOY_ROLE_ARN` variable. The old role still trusts the `staging` environment and has `AdministratorAccess`, so a staging workflow can reach production until it is gone. To go back before that, remove the `staging` environment's variable.
+
+  (2026-12-29: run 52363684548 deployed `ce60b3f` to staging. CloudTrail shows the stack update by `vistaq-deploy-staging`. `/health`, the public groups, the upload flow and the 401s from the application all pass on `stg-apiv2.vistaq.co`. The old role and the repository-wide variable are deleted, and both environments still have their own variable.)
 
 ## 7. Production stack
 
