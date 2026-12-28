@@ -20,6 +20,7 @@ params:
     apiDomainName: stg-apiv2.vistaq.co
     apiCertificateArn: arn:aws:acm:ap-southeast-5:760013760993:certificate/40c8c606-7a26-4386-b063-202335927f17
     lambdaBoundary: vistaq-staging-lambda-boundary
+    emailFrom: VistaQ <no-reply@vistaq.co>
   production:
     tablePrefix: prod_vistaq_
     allowedOrigins:

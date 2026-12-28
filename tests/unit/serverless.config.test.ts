@@ -357,6 +357,7 @@ describe('serverless.yml Cognito resources', () => {
         { EmailSendingAccount: 'COGNITO_DEFAULT' },
       ],
     });
+    expect(config.params.staging.emailFrom).toBe('VistaQ <no-reply@vistaq.co>');
     expect(config.params.dev.emailFrom).toBeUndefined();
   });
 
