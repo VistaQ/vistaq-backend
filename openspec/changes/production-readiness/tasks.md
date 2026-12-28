@@ -89,13 +89,13 @@
 
 ## 5. SES email for Cognito
 
-- [ ] 5.1 Replace `${env:SES_SOURCE_ARN}` and `${env:SES_FROM_ADDRESS}` in `serverless.yml` with:
+- [x] 5.1 Replace `${env:SES_SOURCE_ARN}` and `${env:SES_FROM_ADDRESS}` in `serverless.yml` with:
   - an `emailFrom` stage param;
   - the ap-southeast-2 identity ARN built from `${aws:accountId}`.
 
   `UseSes` tests `emailFrom`. Leave `emailFrom` unset on every stage for now. Verify with owner-run `sls package` for dev and staging that both still use `COGNITO_DEFAULT`. Then set `emailFrom` temporarily, re-run the package, and check that the template shows `DEVELOPER` with the Sydney `SourceArn`.
 
-  (written 2026-12-28; the condition, sender and identity ARN are asserted in `serverless.config.test.ts`, and so is that `serverless.yml` reads no `${env:...}` value. The dev package uses `COGNITO_DEFAULT`. Still to run: the staging package, and the dev package with a temporary `emailFrom`.)
+  (done 2026-12-28; the condition, sender and identity ARN are asserted in `serverless.config.test.ts`, and so is that `serverless.yml` reads no `${env:...}` value. The owner-run dev and staging packages both use `COGNITO_DEFAULT`. With a temporary `emailFrom`, since removed, the dev package shows `DEVELOPER`, that sender and the Sydney `SourceArn`.)
 - [ ] 5.2 Once 1.2–1.4 are done, set staging's `emailFrom: VistaQ <no-reply@vistaq.co>` and deploy staging through its workflow. Verify:
   - `describe-user-pool` shows `DEVELOPER`;
   - the owner receives a staging sign-in code from `no-reply@vistaq.co` that passes DKIM.
