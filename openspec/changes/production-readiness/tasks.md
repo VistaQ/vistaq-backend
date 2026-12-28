@@ -120,7 +120,7 @@
   - the rehearsal stage, its role stack and its params block are removed;
   - after production's stack is created, `aws iam get-role` shows a trust policy with only the GitHub principal.
 
-  (written 2026-12-28: the template, the `lambdaBoundary` param and the unit tests. Checked offline only, with cfn-lint and a simulation of the calls a deploy makes. Nothing exists in AWS yet, so every check above is still to run.)
+  (written 2026-12-28: the template, the `lambdaBoundary` param and the unit tests. The package check passed: production's function role has the boundary and dev's has none, and the policy covers all 67 resources in the production package. That was checked offline, with cfn-lint and a simulation of the calls a deploy makes. Nothing exists in AWS yet, so the other checks above are still to run.)
 - [ ] 6.2 Set up the `production` GitHub environment, after the owner confirms:
   - set the `AWS_DEPLOY_ROLE_ARN` variable;
   - the owner sets the `SERVERLESS_ACCESS_KEY` secret with `! gh secret set SERVERLESS_ACCESS_KEY --env production`;
