@@ -120,7 +120,13 @@
   - the rehearsal stage, its role stack and its params block are removed;
   - after production's stack is created, `aws iam get-role` shows a trust policy with only the GitHub principal.
 
-  (written 2026-12-28: the template, the `lambdaBoundary` param and the unit tests. The package check passed: production's function role has the boundary and dev's has none, and the policy covers all 67 resources in the production package. That was checked offline, with cfn-lint and a simulation of the calls a deploy makes. Nothing exists in AWS yet, so the other checks above are still to run.)
+  (written 2026-12-28: the template, the `lambdaBoundary` param and the unit tests. The package check passed: production's function role has the boundary and dev's has none, and the policy covers all 67 resources in the production package. That was checked offline, with cfn-lint and a simulation of the calls a deploy makes. The other checks:
+  - rehearsal, 2026-12-29: the first try failed on `apigateway:TagResource`, now in the template. The second created the whole `rehearsal` stage with only the limited role, `stg-api.vistaq.co` as its API domain included, and the third switched it to SES;
+  - on that stage, the demo seed, every user action and the upload flow passed through the API, with no refused call in the function logs and empty failure queues;
+  - with real calls, the role could not remove or swap the boundary, attach another policy, read rows or users, or read staging. With `HttpApiId` set, it could not reach dev's API;
+  - the stage, its role stack and the params block are removed. `AWSServiceRoleForAmazonCognitoIdpEmailService` stays, because 5.2 and 7.5 need it.
+
+  Still to do: create production's stack and check its trust policy.)
 - [ ] 6.2 Set up the `production` GitHub environment, after the owner confirms:
   - set the `AWS_DEPLOY_ROLE_ARN` variable;
   - the owner sets the `SERVERLESS_ACCESS_KEY` secret with `! gh secret set SERVERLESS_ACCESS_KEY --env production`;

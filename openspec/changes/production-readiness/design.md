@@ -184,7 +184,7 @@ After the first deploy:
 
 ## Risks / Trade-offs
 
-- **[The deploy role lacks a permission]** → the policy was checked only offline, against AWS's published resource schemas and the Serverless source. The rehearsal in 6.1 deploys, updates and uses a throwaway stage with it before production does. A later gap fails an update, which rolls back without touching data.
+- **[The deploy role lacks a permission]** → it was rehearsed on 2026-12-29: it created, updated and ran a throwaway stage. That found one gap, `apigateway:TagResource`, which AWS's IAM action list leaves out. A later gap fails an update, which rolls back without touching data.
 - **[The first create rolls back and leaves retained resources]** → follow D2's order and `sls package` first, and never `sls remove` production. If it happens anyway, delete the leftover tables and pool by hand before retrying. The stack holds no data yet.
 - **[SES production access is slow or refused]** → production launches on `COGNITO_DEFAULT`, still inside the 50-a-day shared cap. The cutover waits for access. Staging stays on the default meanwhile.
 - **[The SES service principal or region rules differ from the docs]** → try staging first. The update doesn't interrupt the pool, and removing `emailFrom` reverts it.
