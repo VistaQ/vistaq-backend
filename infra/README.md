@@ -41,10 +41,10 @@ The stack keeps the identity if it is deleted (`DeletionPolicy: Retain`), becaus
 
 `deploy-role.yml` creates two things for one stage:
 
-- **`vistaq-backend-deploy-<stage>`**, the role the stage's GitHub workflow deploys with. Only this repository's `<stage>` GitHub environment can assume it. It can change that stage's own resources. It cannot read table data, report files or users, and it cannot delete the stack, a table, the reports bucket or the user pool. It can still deploy code, and that code can read the stage's data.
+- **`vistaq-deploy-<stage>`**, the role the stage's GitHub workflow deploys with. Only this repository's `<stage>` GitHub environment can assume it. It can change that stage's own resources. It cannot read table data, report files or users, and it cannot delete the stack, a table, the reports bucket or the user pool. It can still deploy code, and that code can read the stage's data.
 - **`vistaq-<stage>-lambda-boundary`**, a cap on what the stage's functions can ever be allowed to do. The deploy role can only write a function role that has it, so it cannot give the functions admin rights and work through them.
 
-Create it before the stage's first deploy, with your own credentials:
+Staging and production each have their own stack, `vistaq-deploy-staging` and `vistaq-deploy-production`. Create a stage's stack before its first deploy, with your own credentials:
 
 ```bash
 aws cloudformation deploy --region ap-southeast-5 \
@@ -54,6 +54,16 @@ aws cloudformation deploy --region ap-southeast-5 \
 ```
 
 Then name the boundary in the stage's `lambdaBoundary` param in `serverless.yml`. A stage without that param has no boundary.
+
+Staging's stack has `Stage=staging TablePrefix=stg_vistaq_ 'ApiDomainName=stg-api*.vistaq.co'` and its `HttpApiId`. The `*` covers both `stg-apiv2` and `stg-api`, the name staging moves back to.
+
+A stage that already runs needs the boundary on its function role before the limited role can deploy it, because the role may only write to a function role that has it:
+
+```bash
+aws iam put-role-permissions-boundary \
+  --role-name vistaq-<stage>-ap-southeast-5-lambdaRole \
+  --permissions-boundary arn:aws:iam::<account id>:policy/vistaq-<stage>-lambda-boundary
+```
 
 An HTTP API's id is random and only known after the first deploy. Until it is set, the role can also change the other HTTP APIs in the region. Close that gap right after the first deploy; the other parameters keep their values:
 

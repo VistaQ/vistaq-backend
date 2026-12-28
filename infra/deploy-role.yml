@@ -14,7 +14,9 @@ Parameters:
     AllowedPattern: '^[a-z]+_vistaq_$'
   ApiDomainName:
     Type: String
-    Description: The stage's apiDomainName param, or empty.
+    Description: >-
+      The stage's apiDomainName param, or empty. It may hold a * where the name
+      is due to change.
     Default: ''
   HttpApiId:
     Type: String
@@ -103,7 +105,7 @@ Resources:
   DeployRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub vistaq-backend-deploy-${Stage}
+      RoleName: !Sub vistaq-deploy-${Stage}
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
