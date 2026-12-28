@@ -27,10 +27,21 @@ export interface IReportJob {
 
 export interface ICreateJobParams {
   uploadedBy: string;
-  fileBuffer: Buffer;
   fileName: string;
   reportYear: number;
   reportMonth: number;
+}
+
+export interface IReportUpload {
+  reference: string;
+  upload: { url: string; fields: Record<string, string> };
+  expiresAt: string;
+  maxBytes: number;
+}
+
+export interface ISubmitJobParams {
+  reference: string;
+  callerId: string;
   callbackBaseUrl: string;
 }
 

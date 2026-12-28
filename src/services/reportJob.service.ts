@@ -1,5 +1,11 @@
+import { randomUUID } from 'crypto';
+
 import {
+  EtlKickoffFailedError,
+  JobNotPendingError,
   JobNotRetryableError,
+  ReportFileMissingError,
+  ReportJobForbiddenError,
   ReportJobNotFoundError,
 } from '@src/models/errors/reportJob.errors';
 import { NonConsecutiveUploadError } from '@src/models/errors/salesReport.errors';
@@ -12,21 +18,23 @@ import type {
   ICompleteJobParams,
   ICreateJobParams,
   IReportJob,
+  IReportUpload,
+  ISubmitJobParams,
 } from '@src/types/reportJob.types';
 import type { IEtlResult } from '@src/types/salesReport.types';
+import EnvVars from '@src/utils/env';
 import { handleServiceError } from '@src/utils/errorHandlers';
 
 const SIGNED_URL_TTL_SECONDS = 600; // 10 min — covers ETL pull + processing safety margin
+const UPLOAD_TTL_SECONDS = 15 * 60;
 const XLSX_CONTENT_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 class ReportJobService {
-  async createJob(params: ICreateJobParams): Promise<IReportJob> {
+  async createJob(params: ICreateJobParams): Promise<IReportUpload> {
     try {
-      // 0. Guard: block skip-ahead uploads only. Re-uploads of the latest month
-      //    (data corrections) and earlier months (historical corrections) are
-      //    allowed — the upsert on (user, year, month) replaces cleanly
-      //    and the LAG-derived MTD FYC view recomputes automatically.
+      // Only skipping ahead is blocked. Re-uploading the latest or an earlier
+      // month corrects data: the upsert on (user, year, month) replaces it.
       const latest = await salesReportYtdRepository.findLatestUploadedMonth(
         params.reportYear,
       );
@@ -39,18 +47,17 @@ class ReportJobService {
         );
       }
 
-      const storagePath = `${params.reportYear}-${String(params.reportMonth).padStart(2, '0')}/${Date.now()}-${params.fileName}`;
+      const storagePath = `${params.reportYear}-${String(params.reportMonth).padStart(2, '0')}/${randomUUID()}.xlsx`;
+      const expiresAt = new Date(
+        Date.now() + UPLOAD_TTL_SECONDS * 1000,
+      ).toISOString();
+      const upload = await storageService.presignedUpload({
+        key: storagePath,
+        contentType: XLSX_CONTENT_TYPE,
+        maxBytes: EnvVars.ReportFileMaxBytes,
+        expiresInSeconds: UPLOAD_TTL_SECONDS,
+      });
 
-      await storageService.upload(
-        storagePath,
-        params.fileBuffer,
-        XLSX_CONTENT_TYPE,
-      );
-
-      // 2. Insert job row (status defaults to 'pending'). The repository
-      // generates the public-facing `reference` and retries once on a
-      // millisecond-level UNIQUE collision (two uploads in the same
-      // millisecond from different requests).
       const job = await reportJobRepository.insertJob({
         uploaded_by: params.uploadedBy,
         storage_path: storagePath,
@@ -59,13 +66,51 @@ class ReportJobService {
         report_month: params.reportMonth,
       });
 
-      // 3. Kick off ETL (fire-and-forget — don't fail the user upload if ETL is unavailable)
-      void this.kickoffEtl(job, params.callbackBaseUrl).catch(() => undefined);
-
-      return job;
+      return {
+        reference: job.reference,
+        upload,
+        expiresAt,
+        maxBytes: EnvVars.ReportFileMaxBytes,
+      };
     } catch (error) {
       if (error instanceof NonConsecutiveUploadError) throw error;
       return handleServiceError('ReportJobService.createJob', error);
+    }
+  }
+
+  async submitJob(params: ISubmitJobParams): Promise<void> {
+    try {
+      const job = await reportJobRepository.findByReference(params.reference);
+      if (!job)
+        throw new ReportJobNotFoundError(`Job ${params.reference} not found`);
+      if (job.uploaded_by !== params.callerId) {
+        throw new ReportJobForbiddenError();
+      }
+      if (job.status !== 'pending') {
+        throw new JobNotPendingError(
+          `Job is in status '${job.status}'; only 'pending' jobs can be submitted`,
+        );
+      }
+
+      const handedOff = await this.handOff(
+        job,
+        'pending',
+        params.callbackBaseUrl,
+      );
+      if (!handedOff) {
+        throw new JobNotPendingError('Job has already been submitted');
+      }
+    } catch (error) {
+      if (
+        error instanceof ReportJobNotFoundError ||
+        error instanceof ReportJobForbiddenError ||
+        error instanceof JobNotPendingError ||
+        error instanceof ReportFileMissingError ||
+        error instanceof EtlKickoffFailedError
+      ) {
+        throw error;
+      }
+      return handleServiceError('ReportJobService.submitJob', error);
     }
   }
 
@@ -118,11 +163,19 @@ class ReportJobService {
         );
       }
 
-      await reportJobRepository.markProcessing(job.reference, job.attempts + 1);
-      await this.kickoffEtl(job, callbackBaseUrl);
+      const handedOff = await this.handOff(job, 'failed', callbackBaseUrl);
+      if (!handedOff) {
+        throw new JobNotRetryableError('Job is already being retried');
+      }
     } catch (error) {
-      if (error instanceof ReportJobNotFoundError) throw error;
-      if (error instanceof JobNotRetryableError) throw error;
+      if (
+        error instanceof ReportJobNotFoundError ||
+        error instanceof JobNotRetryableError ||
+        error instanceof ReportFileMissingError ||
+        error instanceof EtlKickoffFailedError
+      ) {
+        throw error;
+      }
       return handleServiceError('ReportJobService.retryJob', error);
     }
   }
@@ -138,19 +191,57 @@ class ReportJobService {
     }
   }
 
-  private async kickoffEtl(
+  /**
+   * Moves the job from `from` to processing and awaits the ETL kickoff, since
+   * Lambda freezes after the response. Returns false when the job left `from`.
+   */
+  private async handOff(
     job: IReportJob,
+    from: 'pending' | 'failed',
     callbackBaseUrl: string,
-  ): Promise<void> {
-    const fileUrl = await storageService.signedDownloadUrl(
-      job.storage_path,
-      SIGNED_URL_TTL_SECONDS,
-    );
-    await etlService.kickoff({
-      reference: job.reference,
-      fileUrl,
-      callbackUrl: `${callbackBaseUrl}/api/reports/jobs/${job.reference}/complete`,
-    });
+  ): Promise<boolean> {
+    try {
+      if ((await storageService.headSize(job.storage_path)) === null) {
+        throw new ReportFileMissingError();
+      }
+      const fileUrl = await storageService.signedDownloadUrl(
+        job.storage_path,
+        SIGNED_URL_TTL_SECONDS,
+      );
+
+      const moved = await reportJobRepository.markProcessing(
+        job.reference,
+        from,
+        job.attempts + 1,
+      );
+      if (!moved) return false;
+
+      try {
+        await etlService.kickoff({
+          reference: job.reference,
+          fileUrl,
+          callbackUrl: `${callbackBaseUrl}/api/reports/jobs/${job.reference}/complete`,
+        });
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        // A slow kickoff can race the ETL callback; a job it settled stays so.
+        const failed = await reportJobRepository.markFailedFrom(
+          job.reference,
+          'processing',
+          reason,
+        );
+        if (failed) throw new EtlKickoffFailedError();
+      }
+      return true;
+    } catch (error) {
+      if (
+        error instanceof ReportFileMissingError ||
+        error instanceof EtlKickoffFailedError
+      ) {
+        throw error;
+      }
+      return handleServiceError('ReportJobService.handOff', error);
+    }
   }
 }
 

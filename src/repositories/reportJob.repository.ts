@@ -2,7 +2,11 @@ import { randomUUID } from 'crypto';
 
 import { DynamoConditionFailedError } from '@src/models/errors/dynamo.error';
 import { DynamoTable } from '@src/services/dynamo.service';
-import type { IReportJob, ReportJobIns } from '@src/types/reportJob.types';
+import type {
+  IReportJob,
+  ReportJobIns,
+  ReportJobStatus,
+} from '@src/types/reportJob.types';
 import { handleRepositoryError } from '@src/utils/errorHandlers';
 import { generateJobReference } from '@src/utils/generateJobReference';
 import { nowUtc } from '@src/utils/period';
@@ -82,14 +86,21 @@ class ReportJobRepository {
     }
   }
 
-  async markProcessing(reference: string, attempts: number): Promise<void> {
+  /** Returns false, changing nothing, when the job is no longer in `from`. */
+  async markProcessing(
+    reference: string,
+    from: ReportJobStatus,
+    attempts: number,
+  ): Promise<boolean> {
     try {
       await reportJobs.updateFields(
         { reference },
-        { status: 'processing', attempts },
-        { condition: 'attribute_exists(reference)' },
+        { status: 'processing', attempts, error_message: null },
+        { condition: 'status = :expected', values: { ':expected': from } },
       );
+      return true;
     } catch (error) {
+      if (error instanceof DynamoConditionFailedError) return false;
       return handleRepositoryError('ReportJobRepository.markProcessing', error);
     }
   }
@@ -124,6 +135,24 @@ class ReportJobRepository {
       );
     } catch (error) {
       return handleRepositoryError('ReportJobRepository.markFailed', error);
+    }
+  }
+
+  async markFailedFrom(
+    reference: string,
+    from: ReportJobStatus,
+    errorMessage: string,
+  ): Promise<boolean> {
+    try {
+      await reportJobs.updateFields(
+        { reference },
+        { status: 'failed', error_message: errorMessage },
+        { condition: 'status = :expected', values: { ':expected': from } },
+      );
+      return true;
+    } catch (error) {
+      if (error instanceof DynamoConditionFailedError) return false;
+      return handleRepositoryError('ReportJobRepository.markFailedFrom', error);
     }
   }
 

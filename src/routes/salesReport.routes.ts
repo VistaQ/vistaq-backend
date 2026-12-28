@@ -86,8 +86,8 @@ router.post(
 
 // Manual-mode ingest: ETL author POSTs an etl_result directly while the
 // production HTTP-hosted ETL is being built. ETL_API_KEY-authenticated,
-// no report_jobs row, no Storage round-trip. The async flow at /reports/jobs
-// continues to work unchanged for the JWT path.
+// no report_jobs row, no Storage round-trip. The JWT path is the
+// upload-and-submit flow at /reports/jobs.
 router.post(
   '/ingest',
   internalKey,
