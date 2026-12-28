@@ -11,6 +11,7 @@ This repository is the backend API for a React/Vite frontend, on AWS. The Expres
 - Serverless Framework is a devDependency. Run it as `npx sls <command>`, never globally.
 - `npx sls` cannot run inside Claude Code's sandbox (the framework binary and login are blocked), so give the owner the exact `! npx sls ...` command to run.
 - There is no `NODE_ENV` or production/development switch: helmet always runs. CORS is configured on the HTTP API (`provider.httpApi.cors`) from the per-stage `allowedOrigins` param, not in Express; a new stage needs that param. `serverless.yml` reads no `${env:...}` values, so local and CI deploys give the same result; do not add any. `ETL_SERVICE_URL` and `ETL_API_KEY` come from the optional SSM parameters `/vistaq/<stage>/etl-service-url` and `/vistaq/<stage>/etl-api-key`, read at deploy; while the key is unset every key-authenticated internal route answers 401.
+- `vercel.json` only turns off Vercel's automatic builds. Keep it until the old Vercel project is deleted: without it, a push to `staging` or `main` builds this code on Vercel, next to the old API that still serves `stg-api.vistaq.co` and `api.vistaq.co`.
 - Logging and error reporting are intentionally absent (see `.claude/rules/logging.md`). Do not add `console.*`, Pino, Sentry or other third-party services unless told.
 
 # Verification
