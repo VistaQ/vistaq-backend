@@ -21,6 +21,10 @@ params:
     apiCertificateArn: arn:aws:acm:ap-southeast-5:760013760993:certificate/40c8c606-7a26-4386-b063-202335927f17
   production:
     tablePrefix: prod_vistaq_
+    allowedOrigins:
+      - https://app.vistaq.co
+    apiDomainName: api.vistaq.co
+    apiCertificateArn: arn:aws:acm:ap-southeast-5:760013760993:certificate/17fe884f-c36d-4107-826e-45998b336e5e
 
 provider:
   name: aws

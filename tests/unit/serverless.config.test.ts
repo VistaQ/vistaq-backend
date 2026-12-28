@@ -98,13 +98,18 @@ describe('serverless.yml stage configuration', () => {
     expect(config.params.production.tablePrefix).toBe('prod_vistaq_');
   });
 
-  it('gives only staging a custom API domain', () => {
-    expect(config.params.staging.apiDomainName).toBe('stg-apiv2.vistaq.co');
-    expect(config.params.staging.apiCertificateArn).toMatch(
-      /^arn:aws:acm:ap-southeast-5:\d+:certificate\//,
-    );
-    expect(config.params.dev.apiDomainName).toBeUndefined();
-    expect(config.params.production.apiDomainName).toBeUndefined();
+  it('gives staging and production their own API domain and certificate', () => {
+    const { dev, staging, production } = config.params;
+
+    expect(staging.apiDomainName).toBe('stg-apiv2.vistaq.co');
+    expect(production.apiDomainName).toBe('api.vistaq.co');
+    for (const stage of [staging, production]) {
+      expect(stage.apiCertificateArn).toMatch(
+        /^arn:aws:acm:ap-southeast-5:\d+:certificate\//,
+      );
+    }
+    expect(production.apiCertificateArn).not.toBe(staging.apiCertificateArn);
+    expect(dev.apiDomainName).toBeUndefined();
     expect(Resources.ApiDomainName.Condition).toBe('HasApiDomain');
     expect(Resources.ApiDomainMapping.Condition).toBe('HasApiDomain');
   });
@@ -216,6 +221,9 @@ describe('serverless.yml gateway routes', () => {
     expect(config.params.staging.allowedOrigins).toContain(
       'https://stg-appv2.vistaq.co',
     );
+    expect(config.params.production.allowedOrigins).toEqual([
+      'https://app.vistaq.co',
+    ]);
   });
 });
 
