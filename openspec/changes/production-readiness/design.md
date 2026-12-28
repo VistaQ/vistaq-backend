@@ -77,9 +77,9 @@ A rollback on first create leaves the retained tables, bucket and user pool behi
   - **Rejected: `AdministratorAccess`**, as staging's old role had. It reaches everything in the account.
   - **Rejected: `PowerUserAccess`.** It cannot create the functions' role, so the first deploy would fail, and it can still read and delete every stage's data.
 - **Variable.** Each GitHub environment has its own `AWS_DEPLOY_ROLE_ARN`. There is no repository-wide one, so an environment without it cannot deploy.
-- **Branch policy.** The `production` environment's deployment branches are limited to `main` and `feature/migrate-to-serverless`. The owner releases backend and frontend together, so PR 74 is merged only at the cutover, and until then both stages deploy from this branch by manual dispatch.
+- **Branch policy.** The `production` environment's deployment branches are limited to `main`, `staging` and `feature/migrate-to-serverless`. The owner releases backend and frontend together, so PR 74 is merged only at the cutover, and until then both stages deploy from this branch by manual dispatch.
   - The first deploy is `gh workflow run production.yml --ref feature/migrate-to-serverless`. A dispatch runs the copy of the file on that branch, and the file already exists on the default branch, so the dispatch is accepted.
-  - `staging` is not on the list: until the merge its `production.yml` is still the Vercel deploy, which would release the old code to the live site.
+  - Until the merge, dispatch production only from the feature branch: on `staging` and `main`, `production.yml` is still the Vercel deploy, which would release the old code to the live site.
   - The cutover change removes the feature branch from the policy.
 - **Old workflow.** Until the cutover, `main` keeps the old Vercel workflow, so a hotfix to the old production still deploys as before. The old Vercel and Supabase secrets stay until the cutover.
 
@@ -205,7 +205,7 @@ After the first deploy:
 2. Land the code (D5 to D7) and the SES params (D4), then check them on dev.
 3. Rehearse the deploy role on a throwaway stage, then set up the production role, environment and workflow (D3).
 4. Dispatch a staging deploy from `feature/migrate-to-serverless`.
-5. Dispatch the first production deploy from the same branch (D2), then load and check it (D9).
+5. Once the frontend works against staging, dispatch the first production deploy from the same branch (D2), then load and check it (D9).
 6. Once SES has production access, switch staging on, then production.
 
 Rollback:

@@ -102,7 +102,7 @@
   - `describe-user-pool` shows `DEVELOPER`;
   - the owner receives a staging sign-in code from `no-reply@vistaq.co` that passes DKIM.
 
-  (done 2026-12-29: run 52365275268 deployed `dcded60` to staging. `describe-user-pool` shows `DEVELOPER` with that sender. The owner signed in on `stg-appv2.vistaq.co` with a code from `VistaQ <no-reply@vistaq.co>`, and the email shows `DKIM: PASS` for `vistaq.co`.)
+  (done 2026-12-29: run 52365275268 deployed `dcded60` to staging. `describe-user-pool` shows `DEVELOPER` with that sender. The owner received a staging sign-in code from `VistaQ <no-reply@vistaq.co>`, and the email shows `DKIM: PASS` for `vistaq.co`. CloudTrail shows no completed code sign-in on staging: the web app has no code screen yet.)
 - [x] 5.3 Document the SES setup in the README:
   - the `vistaq-email` stack;
   - the sending policy;
@@ -131,7 +131,7 @@
   Done 2026-12-29: stacks `vistaq-deploy-production` and, on the owner's decision, `vistaq-deploy-staging` are `CREATE_COMPLETE`. Each role trusts only its own GitHub environment. AWS's policy simulator allows each role on its own stage and refuses it on the other. The boundary is on staging's function role, and `stg-apiv2.vistaq.co` kept reading data with it.)
 - [x] 6.2 Set up the GitHub environments, after the owner confirms:
   - set `AWS_DEPLOY_ROLE_ARN` on `production` to `vistaq-deploy-production`, and on `staging` to `vistaq-deploy-staging`;
-  - limit `production`'s deployment branches to `main` and `staging`;
+  - limit `production`'s deployment branches to `main`, `staging` and, until the cutover, `feature/migrate-to-serverless`;
   - leave the Vercel and Supabase secrets in place. `SERVERLESS_ACCESS_KEY` needs nothing: it is already a repository secret.
 
   Verify with `gh api repos/VistaQ/vistaq-backend/environments/production`. (done 2026-12-29: both variables and the two branch policies read back as set.)
@@ -157,7 +157,7 @@
   Verify with an owner-run `! npx sls package --stage production` that the template has the domain and mapping, `Retain` tables and bucket, a deletion-protected pool and `COGNITO_DEFAULT`.
 
   (done 2026-12-28, after `describe-certificate` showed the 1.5 certificate `ISSUED` for `api.vistaq.co`; the params are asserted in `serverless.config.test.ts`. The owner-run production package has the domain and mapping, `Retain` on the tables and bucket, a deletion-protected pool and `COGNITO_DEFAULT`.)
-- [ ] 7.2 Once 6.4 is done and staging has deployed green from `feature/migrate-to-serverless`, swap `staging` for that branch in the `production` environment's deployment branches. Then, after the owner confirms, dispatch the first production deploy with `gh workflow run production.yml --ref feature/migrate-to-serverless`. Verify that the run succeeds and `vistaq-production` is `CREATE_COMPLETE`. Then set `HttpApiId` on the `vistaq-deploy-production` stack, as `infra/README.md` describes.
+- [ ] 7.2 Once the frontend has moved to the new API and works against staging, and after the owner confirms, dispatch the first production deploy with `gh workflow run production.yml --ref feature/migrate-to-serverless`. Verify that the run succeeds and `vistaq-production` is `CREATE_COMPLETE`. Then set `HttpApiId` on the `vistaq-deploy-production` stack, as `infra/README.md` describes.
 - [ ] 7.3 Load production:
   - run `TABLE_PREFIX=prod_vistaq_ npm run seed:reference`;
   - the owner runs `! TABLE_PREFIX=prod_vistaq_ COGNITO_USER_POOL_ID=<prod pool> node scripts/create-admin.js <email> "<name>"`.
