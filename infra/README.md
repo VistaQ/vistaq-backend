@@ -85,5 +85,7 @@ A missing permission would make a stage's first deploy roll back and leave its r
 
 2. Add a `rehearsal` block to `params` in `serverless.yml`, and do not commit it. Copy `dev`, then add `lambdaBoundary: vistaq-rehearsal-lambda-boundary`, `apiDomainName: stg-api.vistaq.co` and the spare `stg-api` certificate. DNS does not change, so the old staging API keeps answering on that name.
 3. Deploy the stage with the role's credentials, then add `emailFrom` and deploy again.
-4. Check that the API can create a user and start a report upload. Both fail if the boundary is too tight.
+4. Check that the functions work inside the boundary: `TABLE_PREFIX=rehearsal_vistaq_ npm run seed:reference`, then `npm run seed:api -- --stage rehearsal`. Points and statistics should follow, and the failure queues should stay empty. Also start and submit a report upload, and change, disable and delete a user.
 5. With your own credentials, run `npx sls remove --stage rehearsal`, delete the `vistaq-deploy-rehearsal` stack and remove the params block.
+
+If the first deploy fails, the error names the missing permission. Add it, then delete the failed `vistaq-rehearsal` stack with your own credentials before trying again: the role may not delete tables, the bucket or the user pool, so they are left behind.
