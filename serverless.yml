@@ -102,6 +102,12 @@ provider:
                 - ''
                 - - Fn::GetAtt: [ReportsBucket, Arn]
                   - /*
+        # Without this, HeadObject on a missing report file answers 403.
+        - Effect: Allow
+          Action:
+            - s3:ListBucket
+          Resource:
+            - Fn::GetAtt: [ReportsBucket, Arn]
         - Effect: Allow
           Action:
             - sqs:SendMessage
@@ -1040,6 +1046,14 @@ resources:
         OwnershipControls:
           Rules:
             - ObjectOwnership: BucketOwnerEnforced
+        CorsConfiguration:
+          CorsRules:
+            - AllowedMethods:
+                - POST
+              AllowedOrigins: ${param:allowedOrigins}
+              AllowedHeaders:
+                - '*'
+              MaxAge: 3600
     AwardPointsFailureQueue:
       Type: AWS::SQS::Queue
       Properties:

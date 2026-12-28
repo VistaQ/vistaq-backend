@@ -147,6 +147,19 @@ describe('serverless.yml functions', () => {
       'arn:aws:dynamodb:${aws:region}:${aws:accountId}:table/${param:tablePrefix}*',
     ]);
   });
+
+  it('lets the function list the reports bucket, so a missing file reads as 404', () => {
+    const listing = config.provider.iam.role.statements.filter((s) =>
+      s.Action.includes('s3:ListBucket'),
+    );
+    expect(listing).toEqual([
+      {
+        Effect: 'Allow',
+        Action: ['s3:ListBucket'],
+        Resource: [{ 'Fn::GetAtt': ['ReportsBucket', 'Arn'] }],
+      },
+    ]);
+  });
 });
 
 describe('serverless.yml gateway routes', () => {
@@ -189,6 +202,21 @@ describe('serverless.yml gateway routes', () => {
     expect(config.params.staging.allowedOrigins).toContain(
       'https://stg-appv2.vistaq.co',
     );
+  });
+});
+
+describe('serverless.yml reports bucket', () => {
+  it('accepts browser upload posts from the stage frontend origins', () => {
+    expect(Resources.ReportsBucket.Properties.CorsConfiguration).toEqual({
+      CorsRules: [
+        {
+          AllowedMethods: ['POST'],
+          AllowedOrigins: '${param:allowedOrigins}',
+          AllowedHeaders: ['*'],
+          MaxAge: 3600,
+        },
+      ],
+    });
   });
 });
 
