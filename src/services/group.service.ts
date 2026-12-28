@@ -266,6 +266,7 @@ class GroupService {
 
   async createGroup(params: ICreateGroupParams): Promise<IGroup> {
     try {
+      let previousGroupId: string | null = null;
       if (params.leaderId) {
         const leader = await userService.getUserById(
           params.leaderId
@@ -276,6 +277,7 @@ class GroupService {
         if (leader.role !== 'agent') {
           throw new InvalidLeaderRoleError();
         }
+        previousGroupId = leader.group_id;
       }
 
       if (params.trainerIds && params.trainerIds.length > 0) {
@@ -292,7 +294,7 @@ class GroupService {
         await userService.updateUser({
           userId: params.leaderId,
           callerRole: 'admin',
-          data: { role: 'group_leader' },
+          data: { role: 'group_leader', group_id: group.id },
         });
       }
 
@@ -309,7 +311,7 @@ class GroupService {
               await userService.updateUser({
                 userId: params.leaderId,
                 callerRole: 'admin',
-                data: { role: 'agent' },
+                data: { role: 'agent', group_id: previousGroupId },
               });
             } catch {
               // Best-effort rollback; the original error is rethrown
@@ -362,7 +364,7 @@ class GroupService {
         await userService.updateUser({
           userId: data.leader_id,
           callerRole: 'admin',
-          data: { role: 'group_leader' },
+          data: { role: 'group_leader', group_id: groupId },
         });
       }
 
