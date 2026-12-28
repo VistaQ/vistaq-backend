@@ -15,7 +15,14 @@ COGNITO_USER_POOL_ID=<UserPoolId stack output>
 COGNITO_CLIENT_ID=<UserPoolClientId stack output>
 ```
 
-A deploy needs nothing from `.env`. `ETL_SERVICE_URL` and `ETL_API_KEY` are optional: without them report jobs cannot reach the ETL and every internal route (key-authenticated) answers 401; set both, with a long random key, to connect a real ETL. Allowed frontend origins are the per-stage `allowedOrigins` param in `serverless.yml`, and `REPORTS_BUCKET` and `STATS_QUEUE_URL` are set on the deployed functions from the stack. The local server sends no CORS headers, so a frontend on another port should use its dev-server proxy.
+A deploy needs nothing from `.env` or the shell. `ETL_SERVICE_URL` and `ETL_API_KEY` are optional, and a deploy reads them from two SSM parameters in the stage's region:
+
+- `/vistaq/<stage>/etl-service-url`, a String;
+- `/vistaq/<stage>/etl-api-key`, a SecureString holding a long random key that the ETL also has.
+
+Without the URL, report jobs cannot reach the ETL. Without the key, every internal route (key-authenticated) answers 401. A new or changed parameter reaches the functions on the stage's next deploy. For a local run, set both variables in `.env` instead.
+
+Allowed frontend origins are the per-stage `allowedOrigins` param in `serverless.yml`, and `REPORTS_BUCKET` and `STATS_QUEUE_URL` are set on the deployed functions from the stack. The local server sends no CORS headers, so a frontend on another port should use its dev-server proxy.
 
 ## Available Scripts
 
@@ -75,6 +82,35 @@ npx sls remove --stage dev
 `npm run package`, `npm run deploy` and `npm run remove` wrap the same commands; pass the stage with `npm run deploy -- --stage dev`. Resources are declared in `serverless.yml`. The first run downloads the framework binary and needs a Serverless login or license key (`SERVERLESS_ACCESS_KEY` in CI).
 
 Pushing to `staging` deploys the staging stage through `.github/workflows/staging.yml`, after lint, type-check and the unit tests pass. The workflow's `staging` environment needs the `AWS_DEPLOY_ROLE_ARN` variable (an IAM role that trusts GitHub's OIDC provider for this repository's `staging` environment) and the `SERVERLESS_ACCESS_KEY` secret.
+
+## Sign-in Email (SES)
+
+Cognito emails a code for every sign-in. A stage sends it in one of two ways, chosen by the `emailFrom` param in `serverless.yml`:
+
+- **Not set:** Cognito's default sender. It sends at most 50 emails a day, and every stage in the AWS account shares that cap.
+- **Set**, for example `emailFrom: VistaQ <no-reply@vistaq.co>`: the account's SES identity for `vistaq.co`, from that address. Removing the param goes back to the default sender.
+
+The identity is in **ap-southeast-2 (Sydney)**, not in the stages' region. For a user pool in ap-southeast-5 (Malaysia), Cognito accepts only an identity in Sydney. Every stage shares it, so it is set up once per account, outside `serverless.yml`:
+
+1. **Identity.** The `vistaq-email` stack creates it with Easy DKIM:
+
+   ```bash
+   aws cloudformation deploy --region ap-southeast-2 \
+     --stack-name vistaq-email --template-file infra/email-identity.yml
+   ```
+
+2. **DKIM records.** The stack outputs `DkimRecord1` to `DkimRecord3`. Each is a CNAME in the vistaq.co DNS on Vercel. SES verifies the domain once it sees them, and they have to stay there.
+3. **Sending policy.** It lets Cognito in ap-southeast-5 send through the identity, only for this account's user pools:
+
+   ```bash
+   aws sesv2 create-email-identity-policy --region ap-southeast-2 \
+     --email-identity vistaq.co --policy-name cognito-ap-southeast-5 \
+     --policy file://infra/ses-cognito-policy.json
+   ```
+
+4. **Sandbox exit.** SES starts in a sandbox that delivers only to verified addresses. AWS has granted this account production access in ap-southeast-2. A new account has to request it before any stage sets `emailFrom`, or its users stop getting codes.
+
+`infra/README.md` has the commands that check the identity and policy, and how to change the policy.
 
 ## Demo Data on a Stage
 
