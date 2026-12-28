@@ -45,6 +45,25 @@ describe('EtlService.kickoff', () => {
     ).rejects.toBeInstanceOf(EtlServiceError);
   });
 
+  it('gives the request a timeout signal', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 202 });
+    global.fetch = fetchMock as never;
+
+    await etlService.kickoff({ reference: REF, fileUrl: 'u', callbackUrl: 'c' });
+
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('names the 10 second limit when the ETL does not answer in time', async () => {
+    global.fetch = vi.fn().mockRejectedValue(
+      new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
+    ) as never;
+
+    await expect(
+      etlService.kickoff({ reference: REF, fileUrl: 'u', callbackUrl: 'c' }),
+    ).rejects.toThrow('ETL service did not answer within 10 seconds');
+  });
+
   it('throws EtlServiceError when fetch rejects (network failure)', async () => {
     global.fetch = vi.fn().mockRejectedValue(new Error('ECONNREFUSED')) as never;
 

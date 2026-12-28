@@ -2,6 +2,9 @@ import { EtlServiceError } from '@src/models/errors/reportJob.errors';
 import type { IEtlKickoffParams } from '@src/types/reportJob.types';
 import EnvVars from '@src/utils/env';
 
+// Keeps the awaited kickoff well inside API Gateway's 29 s request limit.
+const KICKOFF_TIMEOUT_MS = 10_000;
+
 class EtlService {
   async kickoff(params: IEtlKickoffParams): Promise<void> {
     const url = `${EnvVars.EtlServiceUrl}/process`;
@@ -23,6 +26,7 @@ class EtlService {
           file_url: params.fileUrl,
           callback_url: params.callbackUrl,
         }),
+        signal: AbortSignal.timeout(KICKOFF_TIMEOUT_MS),
       });
 
       if (!response.ok) {
@@ -33,6 +37,11 @@ class EtlService {
       }
     } catch (error) {
       if (error instanceof EtlServiceError) throw error;
+      if (error instanceof Error && error.name === 'TimeoutError') {
+        throw new EtlServiceError(
+          `ETL service did not answer within ${KICKOFF_TIMEOUT_MS / 1000} seconds`,
+        );
+      }
       throw new EtlServiceError(
         `ETL service request failed: ${error instanceof Error ? error.message : String(error)}`,
       );
