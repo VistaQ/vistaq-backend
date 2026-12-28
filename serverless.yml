@@ -169,6 +169,13 @@ functions:
       - httpApi:
           method: ANY
           path: /api/internal/{proxy+}
+      # The ETL calls these two with ETL_API_KEY, which the authorizer rejects.
+      - httpApi:
+          method: POST
+          path: /api/reports/ingest
+      - httpApi:
+          method: POST
+          path: /api/reports/jobs/{reference}/complete
       - httpApi:
           method: OPTIONS
           path: /{proxy+}
