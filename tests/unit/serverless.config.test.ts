@@ -50,9 +50,8 @@ interface IServerlessConfig {
   };
 }
 
-const config = load(
-  readFileSync(join(__dirname, '../../serverless.yml'), 'utf8'),
-) as IServerlessConfig;
+const source = readFileSync(join(__dirname, '../../serverless.yml'), 'utf8');
+const config = load(source) as IServerlessConfig;
 
 const { Resources } = config.resources;
 const routes = (config.functions.api.events ?? []).filter((e) => e.httpApi);
@@ -87,6 +86,10 @@ describe('serverless.yml stage configuration', () => {
     expect(config.provider.environment.ETL_API_KEY).toBe(
       "${ssm:/vistaq/${sls:stage}/etl-api-key, ''}",
     );
+  });
+
+  it('takes nothing from the environment of the deploying machine', () => {
+    expect(source).not.toContain('${env:');
   });
 
   it('prefixes tables per stage', () => {
@@ -301,6 +304,25 @@ describe('serverless.yml Cognito resources', () => {
     expect(UserPool.Properties.Policies).toEqual({
       SignInPolicy: { AllowedFirstAuthFactors: ['PASSWORD', 'EMAIL_OTP'] },
     });
+  });
+
+  it('sends sign-in email through the Sydney SES identity only on a stage with a sender', () => {
+    expect(config.resources.Conditions.UseSes).toEqual({
+      'Fn::Not': [{ 'Fn::Equals': ["${param:emailFrom, ''}", ''] }],
+    });
+    expect(UserPool.Properties.EmailConfiguration).toEqual({
+      'Fn::If': [
+        'UseSes',
+        {
+          EmailSendingAccount: 'DEVELOPER',
+          From: "${param:emailFrom, ''}",
+          SourceArn:
+            'arn:aws:ses:ap-southeast-2:${aws:accountId}:identity/vistaq.co',
+        },
+        { EmailSendingAccount: 'COGNITO_DEFAULT' },
+      ],
+    });
+    expect(config.params.dev.emailFrom).toBeUndefined();
   });
 
   it('disables self sign-up so only the backend creates users', () => {

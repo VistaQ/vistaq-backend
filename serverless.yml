@@ -238,7 +238,7 @@ resources:
     UseSes:
       Fn::Not:
         - Fn::Equals:
-            - ${env:SES_SOURCE_ARN, ''}
+            - ${param:emailFrom, ''}
             - ''
     HasApiDomain:
       Fn::Not:
@@ -290,8 +290,9 @@ resources:
           Fn::If:
             - UseSes
             - EmailSendingAccount: DEVELOPER
-              From: ${env:SES_FROM_ADDRESS, ''}
-              SourceArn: ${env:SES_SOURCE_ARN, ''}
+              From: ${param:emailFrom, ''}
+              # Cognito accepts only a Sydney SES identity for a pool in Malaysia.
+              SourceArn: arn:aws:ses:ap-southeast-2:${aws:accountId}:identity/vistaq.co
             - EmailSendingAccount: COGNITO_DEFAULT
     UserPoolClient:
       Type: AWS::Cognito::UserPoolClient
