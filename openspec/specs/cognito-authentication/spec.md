@@ -47,6 +47,21 @@ The system SHALL complete sign-in through `POST /auth/login/verify` by accepting
 - **WHEN** a client submits a code with a session value that already completed sign-in
 - **THEN** the system rejects the request
 
+### Requirement: A sign-in lasts a working day
+An access token SHALL be valid for 12 hours after sign-in, unless the user signs out or the account is deactivated first. Both SHALL take effect on the next request.
+
+#### Scenario: Later the same day
+- **WHEN** a user makes a request 8 hours after signing in
+- **THEN** the request is accepted without a new code
+
+#### Scenario: After 12 hours
+- **WHEN** a user makes a request more than 12 hours after signing in
+- **THEN** the request is rejected with 401
+
+#### Scenario: Account deactivated during a session
+- **WHEN** an admin deactivates a user whose token has not expired
+- **THEN** the user's next request is rejected with 403
+
 ### Requirement: No password credentials
 The system SHALL NOT offer password login, password reset or password change, and SHALL remove those routes from the API contract.
 
