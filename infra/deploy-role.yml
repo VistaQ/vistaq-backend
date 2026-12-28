@@ -1,0 +1,383 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  The role a stage's GitHub workflow deploys with, limited to that stage's own
+  resources, and the permissions boundary that caps the stage's functions.
+  Deploy one stack per stage in ap-southeast-5, before the stage itself.
+
+Parameters:
+  Stage:
+    Type: String
+    AllowedPattern: '^[a-z][a-z0-9]*$'
+  TablePrefix:
+    Type: String
+    Description: The stage's tablePrefix param in serverless.yml.
+    AllowedPattern: '^[a-z]+_vistaq_$'
+  ApiDomainName:
+    Type: String
+    Description: The stage's apiDomainName param, or empty.
+    Default: ''
+  HttpApiId:
+    Type: String
+    Description: >-
+      The stage's HttpApiId stack output. Before the first deploy it is not
+      known yet, so leave the default and set it afterwards.
+    Default: '*'
+  TestPrincipalArn:
+    Type: String
+    Description: >-
+      An IAM identity that may also assume the role, to rehearse a deploy on a
+      throwaway stage. Leave empty for a real stage.
+    Default: ''
+
+Conditions:
+  HasTestPrincipal: !Not [!Equals [!Ref TestPrincipalArn, '']]
+
+Resources:
+  LambdaBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub vistaq-${Stage}-lambda-boundary
+      Description: !Sub The most the ${Stage} functions can ever be allowed to do.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: Logs
+            Effect: Allow
+            Action:
+              - logs:CreateLogGroup
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+              - logs:TagResource
+            Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/vistaq-${Stage}-*
+          - Sid: Users
+            Effect: Allow
+            Action:
+              - cognito-idp:AdminCreateUser
+              - cognito-idp:AdminDeleteUser
+              - cognito-idp:AdminDisableUser
+              - cognito-idp:AdminEnableUser
+              - cognito-idp:AdminSetUserPassword
+              - cognito-idp:AdminUpdateUserAttributes
+              - cognito-idp:AdminUserGlobalSignOut
+            Resource: !Sub arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*
+            Condition:
+              StringEquals:
+                aws:ResourceTag/STAGE: !Ref Stage
+          - Sid: TableData
+            Effect: Allow
+            Action:
+              - dynamodb:BatchGetItem
+              - dynamodb:ConditionCheckItem
+              - dynamodb:DeleteItem
+              - dynamodb:DescribeStream
+              - dynamodb:GetItem
+              - dynamodb:GetRecords
+              - dynamodb:GetShardIterator
+              - dynamodb:PutItem
+              - dynamodb:Query
+              - dynamodb:Scan
+              - dynamodb:UpdateItem
+            Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}*
+          - Sid: StreamNames
+            Effect: Allow
+            Action: dynamodb:ListStreams
+            Resource: '*'
+          - Sid: ReportFiles
+            Effect: Allow
+            Action:
+              - s3:DeleteObject
+              - s3:GetObject
+              - s3:ListBucket
+              - s3:PutObject
+            Resource: !Sub arn:aws:s3:::vistaq-${Stage}-reportsbucket-*
+          - Sid: Queues
+            Effect: Allow
+            Action:
+              - sqs:ChangeMessageVisibility
+              - sqs:DeleteMessage
+              - sqs:GetQueueAttributes
+              - sqs:ReceiveMessage
+              - sqs:SendMessage
+            Resource: !Sub arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:vistaq-${Stage}-*
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub vistaq-backend-deploy-${Stage}
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:VistaQ/vistaq-backend:environment:${Stage}
+          - !If
+            - HasTestPrincipal
+            - Effect: Allow
+              Principal:
+                AWS: !Ref TestPrincipalArn
+              Action: sts:AssumeRole
+            - !Ref AWS::NoValue
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: Stack
+                Effect: Allow
+                Action:
+                  - cloudformation:CreateStack
+                  - cloudformation:DescribeStackEvents
+                  - cloudformation:DescribeStackResource
+                  - cloudformation:DescribeStackResources
+                  - cloudformation:DescribeStacks
+                  - cloudformation:GetTemplate
+                  - cloudformation:ListStackResources
+                  - cloudformation:TagResource
+                  - cloudformation:UntagResource
+                  - cloudformation:UpdateStack
+                Resource: !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/vistaq-${Stage}/*
+              - Sid: NoResourceLevelSupport
+                Effect: Allow
+                Action:
+                  - cloudformation:ValidateTemplate
+                  - logs:DescribeIndexPolicies
+                  - logs:DescribeLogGroups
+                  - logs:DescribeResourcePolicies
+                Resource: '*'
+              - Sid: DeployParameters
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource:
+                  - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/serverless-framework/deployment/s3-bucket
+                  - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/vistaq/${Stage}/*
+              # Every deploy re-creates the shared Serverless bucket, expects
+              # "already owned by you", and stops on an access error instead.
+              - Sid: DeployBucket
+                Effect: Allow
+                Action:
+                  - s3:CreateBucket
+                  - s3:GetBucketLocation
+                Resource: !Sub arn:aws:s3:::serverless-framework-deployments-${AWS::Region}-*
+              - Sid: DeployBucketList
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub arn:aws:s3:::serverless-framework-deployments-${AWS::Region}-*
+                Condition:
+                  StringEquals:
+                    aws:ResourceAccount: !Ref AWS::AccountId
+                  StringLike:
+                    s3:prefix:
+                      - !Sub serverless/vistaq/${Stage}
+                      - !Sub serverless/vistaq/${Stage}/*
+              - Sid: DeployBucketFiles
+                Effect: Allow
+                Action:
+                  - s3:AbortMultipartUpload
+                  - s3:DeleteObject
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                  - s3:PutObject
+                Resource: !Sub arn:aws:s3:::serverless-framework-deployments-${AWS::Region}-*/serverless/vistaq/${Stage}/*
+                Condition:
+                  StringEquals:
+                    aws:ResourceAccount: !Ref AWS::AccountId
+              - Sid: Functions
+                Effect: Allow
+                Action:
+                  - lambda:AddPermission
+                  - lambda:CreateFunction
+                  - lambda:DeleteFunction
+                  - lambda:Get*
+                  - lambda:ListTags
+                  - lambda:ListVersionsByFunction
+                  - lambda:PublishVersion
+                  - lambda:RemovePermission
+                  - lambda:TagResource
+                  - lambda:UntagResource
+                  - lambda:UpdateFunctionCode
+                  - lambda:UpdateFunctionConfiguration
+                Resource: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:vistaq-${Stage}-*
+              - Sid: EventSources
+                Effect: Allow
+                Action:
+                  - lambda:CreateEventSourceMapping
+                  - lambda:DeleteEventSourceMapping
+                  - lambda:GetEventSourceMapping
+                  - lambda:UpdateEventSourceMapping
+                Resource: '*'
+                Condition:
+                  ArnLike:
+                    lambda:FunctionArn: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:vistaq-${Stage}-*
+              - Sid: EventSourceTags
+                Effect: Allow
+                Action:
+                  - lambda:ListTags
+                  - lambda:TagResource
+                  - lambda:UntagResource
+                Resource: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:event-source-mapping:*
+              - Sid: LogGroups
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:DeleteLogGroup
+                  - logs:DeleteRetentionPolicy
+                  - logs:GetDataProtectionPolicy
+                  - logs:ListTagsForResource
+                  - logs:PutRetentionPolicy
+                  - logs:TagResource
+                  - logs:UntagResource
+                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/vistaq-${Stage}-*
+              - Sid: Queues
+                Effect: Allow
+                Action:
+                  - sqs:CreateQueue
+                  - sqs:DeleteQueue
+                  - sqs:GetQueueAttributes
+                  - sqs:GetQueueUrl
+                  - sqs:ListQueueTags
+                  - sqs:SetQueueAttributes
+                  - sqs:TagQueue
+                  - sqs:UntagQueue
+                Resource: !Sub arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:vistaq-${Stage}-*
+              - Sid: TablesWithoutTheirData
+                Effect: Allow
+                Action:
+                  - dynamodb:CreateTable
+                  - dynamodb:DescribeContinuousBackups
+                  - dynamodb:DescribeContributorInsights
+                  - dynamodb:DescribeKinesisStreamingDestination
+                  - dynamodb:DescribeTable
+                  - dynamodb:DescribeTimeToLive
+                  - dynamodb:GetResourcePolicy
+                  - dynamodb:ListTagsOfResource
+                  - dynamodb:TagResource
+                  - dynamodb:UntagResource
+                  - dynamodb:UpdateTable
+                Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}*
+              - Sid: ReportsBucketWithoutItsFiles
+                Effect: Allow
+                Action:
+                  - s3:CreateBucket
+                  - s3:Get*Configuration
+                  - s3:GetBucket*
+                  - s3:ListBucket
+                  - s3:ListTagsForResource
+                  - s3:PutBucketCORS
+                  - s3:PutBucketOwnershipControls
+                  - s3:PutBucketPublicAccessBlock
+                  - s3:PutBucketTagging
+                  - s3:TagResource
+                  - s3:UntagResource
+                Resource: !Sub arn:aws:s3:::vistaq-${Stage}-reportsbucket-*
+              # A pool's id is random, so the STAGE tag that Serverless puts on
+              # the stack is what tells one stage's pool from another's.
+              - Sid: UserPoolCreate
+                Effect: Allow
+                Action: cognito-idp:CreateUserPool
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    aws:RequestTag/STAGE: !Ref Stage
+              - Sid: UserPoolTag
+                Effect: Allow
+                Action: cognito-idp:TagResource
+                Resource: !Sub arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*
+                Condition:
+                  StringEqualsIfExists:
+                    aws:RequestTag/STAGE: !Ref Stage
+                    aws:ResourceTag/STAGE: !Ref Stage
+              - Sid: UserPoolWithoutItsUsers
+                Effect: Allow
+                Action:
+                  - cognito-idp:CreateUserPoolClient
+                  - cognito-idp:DeleteUserPoolClient
+                  - cognito-idp:DescribeUserPool
+                  - cognito-idp:DescribeUserPoolClient
+                  - cognito-idp:GetUserPoolMfaConfig
+                  - cognito-idp:ListTagsForResource
+                  - cognito-idp:ListUserPoolClientSecrets
+                  - cognito-idp:SetUserPoolMfaConfig
+                  - cognito-idp:UntagResource
+                  - cognito-idp:UpdateUserPool
+                  - cognito-idp:UpdateUserPoolClient
+                Resource: !Sub arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/STAGE: !Ref Stage
+              - Sid: ApiCreate
+                Effect: Allow
+                Action:
+                  - apigateway:AddCertificateToDomain
+                  - apigateway:POST
+                Resource:
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/apis
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/domainnames
+              - Sid: Api
+                Effect: Allow
+                Action:
+                  - apigateway:AddCertificateToDomain
+                  - apigateway:DELETE
+                  - apigateway:GET
+                  - apigateway:PATCH
+                  - apigateway:POST
+                  - apigateway:PUT
+                Resource:
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/apis/${HttpApiId}
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/apis/${HttpApiId}/*
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/domainnames/${ApiDomainName}
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/domainnames/${ApiDomainName}/*
+                  - !Sub arn:aws:apigateway:${AWS::Region}::/tags/*
+              - Sid: FunctionRoleRead
+                Effect: Allow
+                Action:
+                  - iam:GetRole
+                  - iam:GetRolePolicy
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListRolePolicies
+                  - iam:ListRoleTags
+                  - iam:TagRole
+                  - iam:UntagRole
+                Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/vistaq-${Stage}-${AWS::Region}-lambdaRole
+              # Without this condition the deploy could write itself an
+              # unlimited function role and run code with it.
+              - Sid: FunctionRoleWriteInsideBoundary
+                Effect: Allow
+                Action:
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:DeleteRolePolicy
+                  - iam:PutRolePermissionsBoundary
+                  - iam:PutRolePolicy
+                  - iam:UpdateAssumeRolePolicy
+                  - iam:UpdateRole
+                Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/vistaq-${Stage}-${AWS::Region}-lambdaRole
+                Condition:
+                  StringEquals:
+                    iam:PermissionsBoundary: !Ref LambdaBoundary
+              - Sid: FunctionRolePass
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/vistaq-${Stage}-${AWS::Region}-lambdaRole
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: lambda.amazonaws.com
+              - Sid: ServiceLinkedRoles
+                Effect: Allow
+                Action: iam:CreateServiceLinkedRole
+                Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/aws-service-role/*
+                Condition:
+                  StringEquals:
+                    iam:AWSServiceName:
+                      - email.cognito-idp.amazonaws.com
+                      - ops.apigateway.amazonaws.com
+
+Outputs:
+  DeployRoleArn:
+    Value: !GetAtt DeployRole.Arn
+  LambdaBoundaryArn:
+    Value: !Ref LambdaBoundary

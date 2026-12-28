@@ -1,6 +1,6 @@
-# Account-wide infrastructure
+# Infrastructure outside the stage stacks
 
-Resources that every stage shares, created once per AWS account outside the stage stacks in `serverless.yml`.
+What `serverless.yml` cannot create for itself: the SES identity every stage shares, and the role each stage deploys with.
 
 ## SES sending identity for Cognito email
 
@@ -36,3 +36,54 @@ The user pools live in ap-southeast-5 (Malaysia). For a pool in that region, Cog
 4. Production access. SES starts every region in the sandbox, where it delivers only to verified addresses. Leaving the sandbox in ap-southeast-2 needs an AWS review, requested with `aws sesv2 put-account-details --production-access-enabled`. Until it is granted, keep every stage on Cognito's default email.
 
 The stack keeps the identity if it is deleted (`DeletionPolicy: Retain`), because every stage's sign-in email depends on it.
+
+## Deploy role for a stage
+
+`deploy-role.yml` creates two things for one stage:
+
+- **`vistaq-backend-deploy-<stage>`**, the role the stage's GitHub workflow deploys with. Only this repository's `<stage>` GitHub environment can assume it. It can change that stage's own resources. It cannot read table data, report files or users, and it cannot delete the stack, a table, the reports bucket or the user pool. It can still deploy code, and that code can read the stage's data.
+- **`vistaq-<stage>-lambda-boundary`**, a cap on what the stage's functions can ever be allowed to do. The deploy role can only write a function role that has it, so it cannot give the functions admin rights and work through them.
+
+Create it before the stage's first deploy, with your own credentials:
+
+```bash
+aws cloudformation deploy --region ap-southeast-5 \
+  --stack-name vistaq-deploy-production --template-file infra/deploy-role.yml \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --parameter-overrides Stage=production TablePrefix=prod_vistaq_ ApiDomainName=api.vistaq.co
+```
+
+Then name the boundary in the stage's `lambdaBoundary` param in `serverless.yml`. A stage without that param has no boundary.
+
+An HTTP API's id is random and only known after the first deploy. Until it is set, the role can also change the other HTTP APIs in the region. Close that gap right after the first deploy; the other parameters keep their values:
+
+```bash
+aws cloudformation deploy --region ap-southeast-5 \
+  --stack-name vistaq-deploy-production --template-file infra/deploy-role.yml \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --parameter-overrides HttpApiId=<HttpApiId stack output>
+```
+
+When `serverless.yml` changes, this template may have to change first, and be deployed before the stage:
+
+- a new permission for the functions goes in the boundary too (a unit test fails until it does);
+- a new kind of resource, or a new setting on one, may need a new action in the deploy policy.
+
+### Rehearse it on a throwaway stage
+
+A missing permission would make a stage's first deploy roll back and leave its retained tables behind. So try the template on a stage that keeps nothing:
+
+1. Create the role for a stage called `rehearsal`, and let yourself assume it:
+
+   ```bash
+   aws cloudformation deploy --region ap-southeast-5 \
+     --stack-name vistaq-deploy-rehearsal --template-file infra/deploy-role.yml \
+     --capabilities CAPABILITY_NAMED_IAM \
+     --parameter-overrides Stage=rehearsal TablePrefix=rehearsal_vistaq_ \
+       ApiDomainName=stg-api.vistaq.co TestPrincipalArn=<your IAM ARN>
+   ```
+
+2. Add a `rehearsal` block to `params` in `serverless.yml`, and do not commit it. Copy `dev`, then add `lambdaBoundary: vistaq-rehearsal-lambda-boundary`, `apiDomainName: stg-api.vistaq.co` and the spare `stg-api` certificate. DNS does not change, so the old staging API keeps answering on that name.
+3. Deploy the stage with the role's credentials, then add `emailFrom` and deploy again.
+4. Check that the API can create a user and start a report upload. Both fail if the boundary is too tight.
+5. With your own credentials, run `npx sls remove --stage rehearsal`, delete the `vistaq-deploy-rehearsal` stack and remove the params block.
