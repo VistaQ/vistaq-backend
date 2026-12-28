@@ -19,8 +19,8 @@ This change gets a production stack ready to take over, so the cutover after the
   - The stack creates the domain, but DNS keeps pointing at Vercel until the cutover.
 - **Production workflow.**
   - `.github/workflows/production.yml` replaces the Vercel and Supabase deploy with the staging pattern: lint, type-check, tests, an OIDC role, then `sls deploy --stage production`.
-  - It runs on a push to `main`, or by manual dispatch from `main` or `staging`.
-  - The first deploy is dispatched from `staging`, then the stack is loaded with reference data and the owner's admin account.
+  - It runs on a push to `main`, or by manual dispatch from `main` or, until the cutover, `feature/migrate-to-serverless`.
+  - The first deploy is dispatched from `feature/migrate-to-serverless`, then the stack is loaded with reference data and the owner's admin account.
 - **SES for Cognito email.**
   - A `vistaq.co` domain identity with DKIM in ap-southeast-2, which is the SES region Cognito requires for a user pool in Malaysia.
   - SES leaves the sandbox there.

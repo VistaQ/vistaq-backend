@@ -157,9 +157,7 @@
   Verify with an owner-run `! npx sls package --stage production` that the template has the domain and mapping, `Retain` tables and bucket, a deletion-protected pool and `COGNITO_DEFAULT`.
 
   (done 2026-12-28, after `describe-certificate` showed the 1.5 certificate `ISSUED` for `api.vistaq.co`; the params are asserted in `serverless.config.test.ts`. The owner-run production package has the domain and mapping, `Retain` on the tables and bucket, a deletion-protected pool and `COGNITO_DEFAULT`.)
-- [ ] 7.2 Once 6.4 is done, this change is on `staging` and staging has deployed green, the owner dispatches the first production deploy with `! gh workflow run production.yml --ref staging`. Verify that the run succeeds and `vistaq-production` is `CREATE_COMPLETE`. Then set `HttpApiId` on the `vistaq-deploy-production` stack, as `infra/README.md` describes.
-
-  Before merging to `staging`, check that the branch's last commit has no Vercel status, so that `vercel.json` has stopped the automatic builds. The merge would otherwise start building `staging` on Vercel, where `stg-api.vistaq.co` still runs.
+- [ ] 7.2 Once 6.4 is done and staging has deployed green from `feature/migrate-to-serverless`, swap `staging` for that branch in the `production` environment's deployment branches. Then, after the owner confirms, dispatch the first production deploy with `gh workflow run production.yml --ref feature/migrate-to-serverless`. Verify that the run succeeds and `vistaq-production` is `CREATE_COMPLETE`. Then set `HttpApiId` on the `vistaq-deploy-production` stack, as `infra/README.md` describes.
 - [ ] 7.3 Load production:
   - run `TABLE_PREFIX=prod_vistaq_ npm run seed:reference`;
   - the owner runs `! TABLE_PREFIX=prod_vistaq_ COGNITO_USER_POOL_ID=<prod pool> node scripts/create-admin.js <email> "<name>"`.
@@ -172,7 +170,7 @@
   - the owner signs in with an emailed code and `GET /auth/me` returns their admin;
   - an upload is started, posted to S3 and submitted;
   - public DNS for `api.vistaq.co` still points at Vercel.
-- [ ] 7.5 Once 5.2 has passed, set production's `emailFrom: VistaQ <no-reply@vistaq.co>` and redeploy production by dispatch from `staging`. Verify:
+- [ ] 7.5 Once 5.2 has passed, set production's `emailFrom: VistaQ <no-reply@vistaq.co>` and redeploy production by dispatch from `feature/migrate-to-serverless`. Verify:
   - the stack update finishes without replacing the user pool;
   - the owner's production sign-in code comes from `no-reply@vistaq.co`.
 - [ ] 7.6 Add a "Production" section to the README:
@@ -190,9 +188,11 @@
 - Cutover change, after the frontend signs off on `stg-appv2.vistaq.co` against `stg-apiv2.vistaq.co`:
   - decide on and run the Supabase data migration;
   - point `api.vistaq.co` at the regional domain on Vercel;
-  - merge `staging` into `main`;
+  - keep the old staging deploy: create `legacy/vercel-staging` from `staging`, because `demo-app` uses `stg-api.vistaq.co` and the merge removes its Vercel workflow;
+  - check that the branch's last commit has no Vercel status, so that `vercel.json` still stops the automatic builds;
+  - merge PR 74 into `staging`, then `staging` into `main`, together with the frontend release. The first merge also opens the frontend's API types PR;
   - release the frontend;
-  - drop `staging` from the production branch policy;
+  - drop `feature/migrate-to-serverless` from the production branch policy;
   - once the old Vercel project is deleted, delete `vercel.json`, which only keeps Vercel from building this repository;
   - remove the Vercel and Supabase secrets.
 - Staging moves back to `stg-api.vistaq.co` and `stg-app.vistaq.co` only when the owner gives the go. Until then those names serve the old Vercel backend and client, which `demo-app.vistaq.co` also uses.

@@ -77,9 +77,10 @@ A rollback on first create leaves the retained tables, bucket and user pool behi
   - **Rejected: `AdministratorAccess`**, as staging's old role had. It reaches everything in the account.
   - **Rejected: `PowerUserAccess`.** It cannot create the functions' role, so the first deploy would fail, and it can still read and delete every stage's data.
 - **Variable.** Each GitHub environment has its own `AWS_DEPLOY_ROLE_ARN`. There is no repository-wide one, so an environment without it cannot deploy.
-- **Branch policy.** The `production` environment's deployment branches are limited to `main` and `staging`.
-  - The first deploy is `gh workflow run production.yml --ref staging`. A dispatch runs the copy of the file on that branch, and the file already exists on the default branch, so the dispatch is accepted.
-  - The cutover change removes `staging` from the policy.
+- **Branch policy.** The `production` environment's deployment branches are limited to `main` and `feature/migrate-to-serverless`. The owner releases backend and frontend together, so PR 74 is merged only at the cutover, and until then both stages deploy from this branch by manual dispatch.
+  - The first deploy is `gh workflow run production.yml --ref feature/migrate-to-serverless`. A dispatch runs the copy of the file on that branch, and the file already exists on the default branch, so the dispatch is accepted.
+  - `staging` is not on the list: until the merge its `production.yml` is still the Vercel deploy, which would release the old code to the live site.
+  - The cutover change removes the feature branch from the policy.
 - **Old workflow.** Until the cutover, `main` keeps the old Vercel workflow, so a hotfix to the old production still deploys as before. The old Vercel and Supabase secrets stay until the cutover.
 
 ### D4. SES: one domain identity in Sydney, enabled per stage by a param
@@ -190,7 +191,7 @@ After the first deploy:
 - **[SES production access is slow or refused]** → production launches on `COGNITO_DEFAULT`, still inside the 50-a-day shared cap. The cutover waits for access. Staging stays on the default meanwhile.
 - **[The SES service principal or region rules differ from the docs]** → try staging first. The update doesn't interrupt the pool, and removing `emailFrom` reverts it.
 - **[Staging or dev load throttles production in the shared account]** → the quota request (D8), plus reserved concurrency if it recurs. A separate account is a non-goal.
-- **[The frontend must rebuild its upload screen]** → this is why the contract changes now, before the frontend adopts the AWS backend. The new types arrive through the sync PR.
+- **[The frontend must rebuild its upload screen]** → this is why the contract changes now, before the frontend adopts the AWS backend. The new types arrive through the sync PR at the cutover merge. Before that, the frontend's branch copies `openapi.yaml` from this branch and runs its `npm run gen:types`.
 - **[The ETL accepts a job after the 10 s timeout]** → the job shows `failed` while the ETL processes it. A retry may process it twice. Report ingest is last-writer-wins on (year, month), so the result is the same.
 - **[No HTTP ETL exists yet]** → submit answers 502 and the job is marked failed. Reports keep flowing through the manual `/reports/ingest`, which D6 makes usable in production.
 - **[The ETL key is readable in the Lambda configuration]** → only account administrators can read it. Move it to a runtime Secrets Manager read if that changes.
@@ -203,8 +204,8 @@ After the first deploy:
    - the `api.vistaq.co` certificate and its validation record.
 2. Land the code (D5 to D7) and the SES params (D4), then check them on dev.
 3. Rehearse the deploy role on a throwaway stage, then set up the production role, environment and workflow (D3).
-4. Merge to `staging`, so CI deploys staging and the sync PR reaches the frontend.
-5. Dispatch the first production deploy from `staging` (D2), then load and check it (D9).
+4. Dispatch a staging deploy from `feature/migrate-to-serverless`.
+5. Dispatch the first production deploy from the same branch (D2), then load and check it (D9).
 6. Once SES has production access, switch staging on, then production.
 
 Rollback:

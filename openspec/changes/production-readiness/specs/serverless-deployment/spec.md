@@ -35,7 +35,7 @@ The production stage SHALL deploy from the same `serverless.yml`, with retained 
 - **THEN** the TLS certificate is valid for `api.vistaq.co` and the response is 200
 
 ### Requirement: Deploys run in CI
-Staging SHALL deploy on every push to `staging`, and production on every push to `main`. Each deploy SHALL run only after lint, type-check and the unit tests pass. It SHALL use an AWS role that trusts only that stage's GitHub environment. Production SHALL also be deployable by manual dispatch, but only from `main` or `staging`. A newer deploy SHALL never cancel one that is running.
+Staging SHALL deploy on every push to `staging`, and production on every push to `main`. Each deploy SHALL run only after lint, type-check and the unit tests pass. It SHALL use an AWS role that trusts only that stage's GitHub environment. Staging SHALL also be deployable by manual dispatch, and production too, but only from the branches its GitHub environment allows. A newer deploy SHALL never cancel one that is running.
 
 #### Scenario: Push to main
 - **WHEN** a commit lands on `main`
@@ -46,7 +46,7 @@ Staging SHALL deploy on every push to `staging`, and production on every push to
 - **THEN** nothing is deployed
 
 #### Scenario: Dispatch from another branch
-- **WHEN** the production workflow is dispatched from a branch other than `main` or `staging`
+- **WHEN** the production workflow is dispatched from a branch the production environment does not allow
 - **THEN** GitHub refuses the production environment and nothing is deployed
 
 #### Scenario: Overlapping deploys
