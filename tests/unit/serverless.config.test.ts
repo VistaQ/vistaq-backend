@@ -69,12 +69,23 @@ describe('serverless.yml stage configuration', () => {
     expect(Object.keys(config.provider.environment).sort()).toEqual([
       'COGNITO_CLIENT_ID',
       'COGNITO_USER_POOL_ID',
+      'ETL_API_KEY',
+      'ETL_SERVICE_URL',
       'REPORTS_BUCKET',
       'STATS_QUEUE_URL',
       'TABLE_PREFIX',
     ]);
     expect(config.provider.environment.TABLE_PREFIX).toBe(
       '${param:tablePrefix}',
+    );
+  });
+
+  it('reads the ETL URL and key from the stage SSM parameters, empty when missing', () => {
+    expect(config.provider.environment.ETL_SERVICE_URL).toBe(
+      "${ssm:/vistaq/${sls:stage}/etl-service-url, ''}",
+    );
+    expect(config.provider.environment.ETL_API_KEY).toBe(
+      "${ssm:/vistaq/${sls:stage}/etl-api-key, ''}",
     );
   });
 

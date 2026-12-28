@@ -133,6 +133,8 @@ provider:
       Ref: StatsQueue
     REPORTS_BUCKET:
       Ref: ReportsBucket
+    ETL_SERVICE_URL: ${ssm:/vistaq/${sls:stage}/etl-service-url, ''}
+    ETL_API_KEY: ${ssm:/vistaq/${sls:stage}/etl-api-key, ''}
 
 package:
   patterns:
