@@ -377,4 +377,9 @@ describe('serverless.yml Cognito resources', () => {
     );
     expect(UserPoolClient.Properties.GenerateSecret).toBe(false);
   });
+
+  it('keeps a sign-in for 12 hours, because the API has no refresh route', () => {
+    expect(UserPoolClient.Properties.AccessTokenValidity).toBe(12);
+    expect(UserPoolClient.Properties.TokenValidityUnits.AccessToken).toBe('hours');
+  });
 });

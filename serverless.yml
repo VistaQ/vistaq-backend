@@ -334,12 +334,14 @@ resources:
           - ALLOW_REFRESH_TOKEN_AUTH
         PreventUserExistenceErrors: ENABLED
         EnableTokenRevocation: true
-        AccessTokenValidity: 15
-        IdTokenValidity: 15
+        # The API has no refresh route, so this is how long a sign-in lasts.
+        # The app still checks sign-out and account status on every request.
+        AccessTokenValidity: 12
+        IdTokenValidity: 12
         RefreshTokenValidity: 30
         TokenValidityUnits:
-          AccessToken: minutes
-          IdToken: minutes
+          AccessToken: hours
+          IdToken: hours
           RefreshToken: days
     UsersTable:
       Type: AWS::DynamoDB::Table
