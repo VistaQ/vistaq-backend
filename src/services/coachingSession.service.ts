@@ -19,6 +19,7 @@ import type {
   ICoachingSession,
   ICoachingSessionAttendance,
   ICoachingSessionDetail,
+  ICoachingSessionListItem,
 } from '@src/types/coachingSession.types';
 import { handleServiceError } from '@src/utils/errorHandlers';
 
@@ -305,12 +306,23 @@ class CoachingSessionService {
     }
   }
 
-  async getSessions(caller: ICaller): Promise<ICoachingSession[]> {
+  async getSessions(caller: ICaller): Promise<ICoachingSessionListItem[]> {
     try {
       const groupScope = await scopeService.resolveGroupScope(caller);
-      return groupScope === null
-        ? await coachingSessionRepository.findAll()
-        : await coachingSessionRepository.findVisible(caller.id, groupScope);
+      const sessions =
+        groupScope === null
+          ? await coachingSessionRepository.findAll()
+          : await coachingSessionRepository.findVisible(caller.id, groupScope);
+      const statuses = AGENT_ROLES.includes(caller.role)
+        ? await coachingSessionRepository.findStatusesForAgent(
+            sessions.map((session) => session.id),
+            caller.id,
+          )
+        : new Map<string, string>();
+      return sessions.map((session) => ({
+        ...session,
+        my_attendance: statuses.get(session.id) ?? null,
+      }));
     } catch (error) {
       return handleServiceError('CoachingSessionService.getSessions', error);
     }

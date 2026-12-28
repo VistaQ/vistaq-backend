@@ -56,6 +56,41 @@ beforeEach(() => {
   ddb.reset();
 });
 
+describe('CoachingSessionRepository.findStatusesForAgent', () => {
+  it('reads only the given agent rows, keyed by session, and leaves out sessions without one', async () => {
+    ddb.on(BatchGetCommand).resolves({
+      Responses: {
+        [ATTENDANCE_TABLE]: [
+          { session_id: 's1', agent_key: 'agent-1', status: 'joined' },
+        ],
+      },
+    });
+
+    const statuses = await coachingSessionRepository.findStatusesForAgent(
+      ['s1', 's2'],
+      'agent-1',
+    );
+
+    expect([...statuses]).toEqual([['s1', 'joined']]);
+    expect(
+      ddb.commandCalls(BatchGetCommand)[0].args[0].input.RequestItems,
+    ).toEqual({
+      [ATTENDANCE_TABLE]: {
+        Keys: [
+          { session_id: 's1', agent_key: 'agent-1' },
+          { session_id: 's2', agent_key: 'agent-1' },
+        ],
+      },
+    });
+  });
+
+  it('reads nothing when there are no sessions', async () => {
+    await coachingSessionRepository.findStatusesForAgent([], 'agent-1');
+
+    expect(ddb.commandCalls(BatchGetCommand)).toHaveLength(0);
+  });
+});
+
 describe('CoachingSessionRepository list items', () => {
   it('findAll carries attendance_total and attendance_joined from the item, defaulting to 0, with no attendance rows', async () => {
     ddb

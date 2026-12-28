@@ -4221,8 +4221,9 @@ paths:
         and master trainers see every session; everyone else sees sessions they
         created, sessions that name them, sessions that target a group they may
         see, and sessions with no targets (all audience). Each item carries
-        `attendance_total` and `attendance_joined`; the attendance records are
-        only on `GET /coaching-sessions/{sessionId}`.
+        `attendance_total` and `attendance_joined`, and `my_attendance` with
+        the caller's own status; the attendance records are only on
+        `GET /coaching-sessions/{sessionId}`.
       security:
         - bearerAuth: []
       responses:
@@ -4240,7 +4241,7 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: '#/components/schemas/CoachingSessionObject'
+                      $ref: '#/components/schemas/CoachingSessionListItemObject'
         '401':
           description: Unauthorized. No token or invalid token supplied.
           content:
@@ -6583,6 +6584,25 @@ components:
           minimum: 0
           description: How many of those agents have joined.
           example: 5
+
+    CoachingSessionListItemObject:
+      description: >
+        A coaching session as returned by `GET /coaching-sessions`, with the
+        caller's own attendance.
+      allOf:
+        - $ref: '#/components/schemas/CoachingSessionObject'
+        - type: object
+          required: [my_attendance]
+          properties:
+            my_attendance:
+              type: string
+              nullable: true
+              enum: [pending, joined, did_not_attend, null]
+              description: >
+                The caller's own attendance status. Null when the caller has no
+                attendance record, and always null for admins, master trainers
+                and trainers, who do not attend sessions.
+              example: joined
 
     CoachingSessionDetailObject:
       description: >

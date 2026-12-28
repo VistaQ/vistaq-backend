@@ -714,7 +714,7 @@ export interface paths {
     };
     /**
      * List coaching sessions
-     * @description Returns the coaching sessions the caller may see, newest first: admins and master trainers see every session; everyone else sees sessions they created, sessions that name them, sessions that target a group they may see, and sessions with no targets (all audience). Each item carries `attendance_total` and `attendance_joined`; the attendance records are only on `GET /coaching-sessions/{sessionId}`.
+     * @description Returns the coaching sessions the caller may see, newest first: admins and master trainers see every session; everyone else sees sessions they created, sessions that name them, sessions that target a group they may see, and sessions with no targets (all audience). Each item carries `attendance_total` and `attendance_joined`, and `my_attendance` with the caller's own status; the attendance records are only on `GET /coaching-sessions/{sessionId}`.
      */
     get: operations['listCoachingSessions'];
     put?: never;
@@ -2037,6 +2037,15 @@ export interface components {
        * @example 5
        */
       attendance_joined: number;
+    };
+    /** @description A coaching session as returned by `GET /coaching-sessions`, with the caller's own attendance. */
+    CoachingSessionListItemObject: components['schemas']['CoachingSessionObject'] & {
+      /**
+       * @description The caller's own attendance status. Null when the caller has no attendance record, and always null for admins, master trainers and trainers, who do not attend sessions.
+       * @example joined
+       * @enum {string|null}
+       */
+      my_attendance: 'pending' | 'joined' | 'did_not_attend' | null;
     };
     /** @description A coaching session with its full attendance, as returned by `GET /coaching-sessions/{sessionId}`. Lists carry only the counts. */
     CoachingSessionDetailObject: components['schemas']['CoachingSessionObject'] & {
@@ -6378,7 +6387,7 @@ export interface operations {
           'application/json': {
             /** @example true */
             success: boolean;
-            data: components['schemas']['CoachingSessionObject'][];
+            data: components['schemas']['CoachingSessionListItemObject'][];
           };
         };
       };

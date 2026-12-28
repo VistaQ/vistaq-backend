@@ -459,6 +459,23 @@ class CoachingSessionRepository {
     }
   }
 
+  async findStatusesForAgent(
+    sessionIds: string[],
+    agentId: string,
+  ): Promise<Map<string, string>> {
+    try {
+      const rows = await attendance.batchGet(
+        sessionIds.map((id) => ({ session_id: id, agent_key: agentId })),
+      );
+      return new Map(rows.map((row) => [row.session_id, row.status]));
+    } catch (error) {
+      return handleRepositoryError(
+        'CoachingSessionRepository.findStatusesForAgent',
+        error,
+      );
+    }
+  }
+
   async insertPendingAttendance(
     sessionId: string,
     records: INewAttendance[],

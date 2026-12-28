@@ -33,6 +33,10 @@ export interface ICoachingSession {
   attendance_joined: number;
 }
 
+export interface ICoachingSessionListItem extends ICoachingSession {
+  my_attendance: string | null;
+}
+
 export interface ICoachingSessionDetail extends ICoachingSession {
   attendance: ICoachingSessionAttendance[];
 }
