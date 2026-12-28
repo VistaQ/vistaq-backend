@@ -25,21 +25,21 @@
 
 ## 3. Presigned report upload
 
-- [ ] 3.1 Storage: add a presigned POST to `src/services/storage.service.ts` using `@aws-sdk/s3-presigned-post`. Check the current API with Context7 first. The policy must pin:
+- [x] 3.1 Storage: add a presigned POST to `src/services/storage.service.ts` using `@aws-sdk/s3-presigned-post`. Check the current API with Context7 first. The policy must pin:
   - the exact key;
   - the xlsx content type;
   - `content-length-range` 1..`ReportFileMaxBytes`;
   - a 15-minute expiry.
 
   Add a head check that returns the object's size, or nothing if the object is missing. Verify with unit tests on `aws-sdk-client-mock` that cover the policy conditions and a missing object.
-- [ ] 3.2 Start upload: `POST /api/reports/jobs` takes JSON `{ reportYear, reportMonth, fileName }`, and `fileName` must end in `.xlsx`.
+- [x] 3.2 Start upload: `POST /api/reports/jobs` takes JSON `{ reportYear, reportMonth, fileName }`, and `fileName` must end in `.xlsx`.
   - Keep the manager roles and the skip-ahead guard.
   - Create a `pending` job at a server-generated `<year>-<mm>/<uuid>.xlsx` key.
   - Answer 201 with `{ reference, upload: { url, fields }, expiresAt, maxBytes }`.
   - Remove `multer` and `@types/multer`.
 
   Verify with controller and service tests for 201, 403, 409 (no job created) and 400, and check that `multer` is gone from `package.json` and `package-lock.json`.
-- [ ] 3.3 Submit and retry: add `POST /api/reports/jobs/{reference}/submit`.
+- [x] 3.3 Submit and retry: add `POST /api/reports/jobs/{reference}/submit`.
   - Only the uploader can submit; anyone else gets 403.
   - If the file is missing, answer 409.
   - Move the job from `pending` to `processing` with a condition on `pending`; if the job is no longer `pending`, answer 409.
@@ -48,9 +48,13 @@
   - Route retry through the same head check and kickoff. A job whose file is gone answers 409 and stays `failed`, and a failed kickoff leaves the job `failed`, not `processing`.
 
   Verify with tests for every scenario in `specs/report-upload` "Submitting hands the file to the ETL" and "Retrying ends in a definite state". Add a regression test that fails if the kickoff runs after the response again.
-- [ ] 3.4 Cleanup: the report-file cleanup also takes `pending` jobs older than a day from `byStatus`. It deletes their object if there is one, and marks them `failed` with "Upload was not submitted". Verify with tests for both "Uploads never submitted are cleared" scenarios.
+- [x] 3.4 Cleanup: the report-file cleanup also takes `pending` jobs older than a day from `byStatus`. It deletes their object if there is one, and marks them `failed` with "Upload was not submitted". Verify with tests for both "Uploads never submitted are cleared" scenarios.
 - [ ] 3.5 Add a `CorsConfiguration` to `ReportsBucket` in `serverless.yml`: POST from `${param:allowedOrigins}`, any request header, max age 3600. Verify in the template from an owner-run `! npx sls package --stage dev`.
-- [ ] 3.6 Contract and docs:
+
+  (written 2026-12-28 with the `s3:ListBucket` grant on the bucket ARN; both are asserted in `serverless.config.test.ts`. Still to check in the package output:
+  - the template has the CORS rule and the `s3:ListBucket` statement;
+  - `@aws-sdk/s3-presigned-post` reaches the function. Serverless v4 leaves `@aws-sdk/*` external by default on nodejs18 and later, so it then has to come from the Lambda runtime. If the handler bundle has a bare `require("@aws-sdk/s3-presigned-post")` and the zip has no copy, confirm the nodejs22.x runtime ships it, or bundle it. Without it the function fails at startup and every route breaks.)
+- [x] 3.6 Contract and docs:
   - Rewrite `/reports/jobs` POST in `openapi.yaml` as JSON with the 201 body.
   - Add `/reports/jobs/{reference}/submit` with 202, 403, 409 and 502.
   - Document what `pending` means and the three-step flow.
@@ -62,6 +66,7 @@
   - start an upload and post a real xlsx to S3 with `curl` and the returned fields;
   - a file over 10 MB and a post after expiry are both rejected by S3;
   - a preflight from `http://localhost:5173` to the bucket is allowed;
+  - a submit before the file is posted answers 409, not 500 (checks the `s3:ListBucket` grant), and the job stays `pending`;
   - submit answers 502 on dev (no ETL), and the job is `failed` with the ETL reason;
   - a second submit answers 409.
 
