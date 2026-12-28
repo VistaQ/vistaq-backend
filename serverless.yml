@@ -15,10 +15,10 @@ params:
   staging:
     tablePrefix: stg_vistaq_
     allowedOrigins:
-      - https://stg-app.vistaq.co
+      - https://stg-appv2.vistaq.co
       - http://localhost:3000
-    apiDomainName: stg-api.vistaq.co
-    apiCertificateArn: arn:aws:acm:ap-southeast-5:760013760993:certificate/7c4c102e-b957-4dec-a8a8-93851bdec5af
+    apiDomainName: stg-apiv2.vistaq.co
+    apiCertificateArn: arn:aws:acm:ap-southeast-5:760013760993:certificate/40c8c606-7a26-4386-b063-202335927f17
   production:
     tablePrefix: prod_vistaq_
 

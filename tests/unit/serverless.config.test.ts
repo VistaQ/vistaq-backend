@@ -85,7 +85,7 @@ describe('serverless.yml stage configuration', () => {
   });
 
   it('gives only staging a custom API domain', () => {
-    expect(config.params.staging.apiDomainName).toBe('stg-api.vistaq.co');
+    expect(config.params.staging.apiDomainName).toBe('stg-apiv2.vistaq.co');
     expect(config.params.staging.apiCertificateArn).toMatch(
       /^arn:aws:acm:ap-southeast-5:\d+:certificate\//,
     );
@@ -187,7 +187,7 @@ describe('serverless.yml gateway routes', () => {
     });
     expect(config.params.dev.allowedOrigins).toEqual(['http://localhost:5173']);
     expect(config.params.staging.allowedOrigins).toContain(
-      'https://stg-app.vistaq.co',
+      'https://stg-appv2.vistaq.co',
     );
   });
 });
