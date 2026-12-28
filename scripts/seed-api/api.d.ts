@@ -70,7 +70,7 @@ export interface paths {
     put?: never;
     /**
      * Complete a passwordless login
-     * @description Exchanges the emailed code and the session value from `POST /auth/login` for tokens. An inactive account is rejected with 403 and its tokens are revoked.
+     * @description Exchanges the emailed code and the session value from `POST /auth/login` for tokens. An inactive account is rejected with 403 and its tokens are revoked. The session lasts 15 minutes. A wrong code answers 400 and does not end it, so the same session can be tried again. After five wrong codes Cognito refuses sign-in for a few seconds, which also answers 400.
      */
     post: operations['verifyLogin'];
     delete?: never;
@@ -226,7 +226,7 @@ export interface paths {
     put?: never;
     /**
      * Create a new group (admin only)
-     * @description Creates a group (admin only). The optional `leader_id` must reference an existing user with the `agent` role, who is promoted to `group_leader`; the optional `trainer_ids` must each reference an existing user with the `trainer` role.
+     * @description Creates a group (admin only). The optional `leader_id` must reference an existing user with the `agent` role, who is promoted to `group_leader` and moved into the group; the optional `trainer_ids` must each reference an existing user with the `trainer` role.
      */
     post: operations['createGroup'];
     delete?: never;
@@ -249,7 +249,7 @@ export interface paths {
     get: operations['getGroup'];
     /**
      * Update a group (admin only)
-     * @description Updates the group identified by `groupId`. The caller must supply a valid Bearer token belonging to a user with the `admin` role. All request body fields are optional, but at least one must be provided. When `leader_id` is supplied and differs from the current leader, the new leader is promoted to `group_leader` and the previous leader is demoted back to `agent`. When `trainer_ids` is supplied, the existing trainer assignments for the group are replaced with the provided set. When `member_ids` is supplied, the group's member set is **replaced** with the provided list — users currently in the group but absent from the new list have their `group_id` set to `null` (unlinked). The current group leader is always retained as a member regardless of whether their UUID appears in `member_ids`. Passing an empty array (`[]`) unlinks all non-leader members. Every provided UUID must reference an existing user.
+     * @description Updates the group identified by `groupId`. The caller must supply a valid Bearer token belonging to a user with the `admin` role. All request body fields are optional, but at least one must be provided. When `leader_id` is supplied and differs from the current leader, the new leader is promoted to `group_leader` and moved into the group, and the previous leader is demoted back to `agent`. When `trainer_ids` is supplied, the existing trainer assignments for the group are replaced with the provided set. When `member_ids` is supplied, the group's member set is **replaced** with the provided list — users currently in the group but absent from the new list have their `group_id` set to `null` (unlinked). The current group leader is always retained as a member regardless of whether their UUID appears in `member_ids`. Passing an empty array (`[]`) unlinks all non-leader members. Every provided UUID must reference an existing user.
      */
     put: operations['updateGroup'];
     post?: never;
@@ -2197,32 +2197,33 @@ export interface components {
       report_month: number;
       etl_result: components['schemas']['EtlResultObject'];
     };
+    UploadReportResult: {
+      /**
+       * Format: uuid
+       * @example 3fa85f64-5717-4562-b3fc-2c963f66afa6
+       */
+      batchId: string;
+      /**
+       * @description Count of agent rows that were successfully persisted.
+       * @example 63
+       */
+      processed: number;
+      /**
+       * @description Count of agent rows that were skipped (e.g. unmatched agentCode).
+       * @example 2
+       */
+      skipped: number;
+      errors: {
+        /** @example T12345A */
+        agentCode: string;
+        /** @example User not found */
+        reason: string;
+      }[];
+    };
     UploadReportResponse: {
       /** @example true */
       success: boolean;
-      data: {
-        /**
-         * Format: uuid
-         * @example 3fa85f64-5717-4562-b3fc-2c963f66afa6
-         */
-        batchId: string;
-        /**
-         * @description Count of agent rows that were successfully persisted.
-         * @example 63
-         */
-        processed: number;
-        /**
-         * @description Count of agent rows that were skipped (e.g. unmatched agentCode).
-         * @example 2
-         */
-        skipped: number;
-        errors: {
-          /** @example T12345A */
-          agentCode: string;
-          /** @example User not found */
-          reason: string;
-        }[];
-      };
+      data: components['schemas']['UploadReportResult'];
     };
     /** @description Per-agent annual sales-report rollup. Combines the latest YTD snapshot of the year with monthly arrays. `id` is the `sales_report_ytd.id` of the latest month for that agent. `agent_id` is the public `users.id`. `imported_at` is the most recent time this YTD snapshot was written or overwritten — corrective re-uploads of the same (user, year, month) advance this without changing `created_at`. The four `month_*` arrays are 12-element, index 0 = January, index 11 = December; missing months are 0. */
     SalesReport: {
@@ -2401,8 +2402,8 @@ export interface components {
       status?: 'pending' | 'processing' | 'completed' | 'failed';
       /** Format: uuid */
       batch_id?: string | null;
-      /** @description IUploadResult on success */
-      result?: Record<string, never> | null;
+      /** @description What the upload did, once the job is `completed`. Null before that. */
+      result?: components['schemas']['UploadReportResult'] | null;
       error_message?: string | null;
       attempts?: number;
       /** Format: date-time */
@@ -2872,15 +2873,11 @@ export interface operations {
            */
           email: string;
           /**
+           * @description A group leader is created as an `agent`, then named as `leader_id` with `POST /groups` or `PUT /groups/{groupId}`.
            * @example agent
            * @enum {string}
            */
-          role:
-            | 'admin'
-            | 'master_trainer'
-            | 'trainer'
-            | 'group_leader'
-            | 'agent';
+          role: 'admin' | 'master_trainer' | 'trainer' | 'agent';
           /**
            * @description Required when `role` is `agent`. Must be an existing agent code that no other account has claimed. Always supplied by the client — never generated by the server.
            * @example AGT-00123

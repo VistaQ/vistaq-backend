@@ -279,7 +279,10 @@ paths:
       description: >
         Exchanges the emailed code and the session value from `POST /auth/login`
         for tokens. An inactive account is rejected with 403 and its tokens
-        are revoked.
+        are revoked. The session lasts 15 minutes. A wrong code answers 400
+        and does not end it, so the same session can be tried again. After
+        five wrong codes Cognito refuses sign-in for a few seconds, which also
+        answers 400.
       security: []
       requestBody:
         required: true
@@ -544,7 +547,10 @@ paths:
                   example: john.doe@example.com
                 role:
                   type: string
-                  enum: [admin, master_trainer, trainer, group_leader, agent]
+                  enum: [admin, master_trainer, trainer, agent]
+                  description: >
+                    A group leader is created as an `agent`, then named as `leader_id`
+                    with `POST /groups` or `PUT /groups/{groupId}`.
                   example: agent
                 agentCode:
                   type: string
@@ -1078,7 +1084,7 @@ paths:
       description: >
         Creates a group (admin only). The optional `leader_id` must reference
         an existing user with the `agent` role, who is promoted to
-        `group_leader`; the optional `trainer_ids` must each reference an
+        `group_leader` and moved into the group; the optional `trainer_ids` must each reference an
         existing user with the `trainer` role.
       security:
         - bearerAuth: []
@@ -1251,7 +1257,7 @@ paths:
         Bearer token belonging to a user with the `admin` role. All request body
         fields are optional, but at least one must be provided. When `leader_id`
         is supplied and differs from the current leader, the new leader is promoted
-        to `group_leader` and the previous leader is demoted back to `agent`. When
+        to `group_leader` and moved into the group, and the previous leader is demoted back to `agent`. When
         `trainer_ids` is supplied, the existing trainer assignments for the group are replaced with the provided set. When
         `member_ids` is supplied, the group's member set is **replaced** with the provided list — users currently in the
         group but absent from the new list have their `group_id` set to `null` (unlinked). The current group leader is
@@ -6843,6 +6849,35 @@ components:
         etl_result:
           $ref: '#/components/schemas/EtlResultObject'
 
+    UploadReportResult:
+      type: object
+      required: [batchId, processed, skipped, errors]
+      properties:
+        batchId:
+          type: string
+          format: uuid
+          example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+        processed:
+          type: integer
+          description: Count of agent rows that were successfully persisted.
+          example: 63
+        skipped:
+          type: integer
+          description: Count of agent rows that were skipped (e.g. unmatched agentCode).
+          example: 2
+        errors:
+          type: array
+          items:
+            type: object
+            required: [agentCode, reason]
+            properties:
+              agentCode:
+                type: string
+                example: T12345A
+              reason:
+                type: string
+                example: User not found
+
     UploadReportResponse:
       type: object
       required: [success, data]
@@ -6851,33 +6886,7 @@ components:
           type: boolean
           example: true
         data:
-          type: object
-          required: [batchId, processed, skipped, errors]
-          properties:
-            batchId:
-              type: string
-              format: uuid
-              example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-            processed:
-              type: integer
-              description: Count of agent rows that were successfully persisted.
-              example: 63
-            skipped:
-              type: integer
-              description: Count of agent rows that were skipped (e.g. unmatched agentCode).
-              example: 2
-            errors:
-              type: array
-              items:
-                type: object
-                required: [agentCode, reason]
-                properties:
-                  agentCode:
-                    type: string
-                    example: T12345A
-                  reason:
-                    type: string
-                    example: User not found
+          $ref: '#/components/schemas/UploadReportResult'
 
     SalesReport:
       type: object
@@ -7118,9 +7127,10 @@ components:
           format: uuid
           nullable: true
         result:
-          type: object
           nullable: true
-          description: IUploadResult on success
+          description: What the upload did, once the job is `completed`. Null before that.
+          allOf:
+            - $ref: '#/components/schemas/UploadReportResult'
         error_message:
           type: string
           nullable: true
