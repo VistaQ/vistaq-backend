@@ -75,6 +75,8 @@
 - [ ] 4.1 In `serverless.yml`, set `ETL_SERVICE_URL` and `ETL_API_KEY` on the functions from `${ssm:/vistaq/${sls:stage}/etl-service-url, ''}` and `${ssm:/vistaq/${sls:stage}/etl-api-key, ''}`. Update the env notes in `README.md` and `.claude/CLAUDE.md`. Verify:
   - an owner-run `! npx sls package --stage dev` succeeds without the parameters;
   - after the dev deploy, an internal route still answers 401.
+
+  (written 2026-12-28; the two variables are asserted in `serverless.config.test.ts`. Both checks above are still to run. The first also confirms that Serverless v4 falls back to `''` when an SSM parameter does not exist.)
 - [ ] 4.2 The owner creates `/vistaq/production/etl-api-key` as a long random SecureString, without printing it here, and gives it to the ETL author. Verify after the production deploy (7.2):
   - the function's `ETL_API_KEY` is set, checked with a JMESPath `length()` so the value is never printed;
   - `POST /api/reports/ingest` without the key answers 401.
@@ -86,10 +88,12 @@
   - the ap-southeast-2 identity ARN built from `${aws:accountId}`.
 
   `UseSes` tests `emailFrom`. Leave `emailFrom` unset on every stage for now. Verify with owner-run `sls package` for dev and staging that both still use `COGNITO_DEFAULT`. Then set `emailFrom` temporarily, re-run the package, and check that the template shows `DEVELOPER` with the Sydney `SourceArn`.
+
+  (written 2026-12-28; the condition, sender and identity ARN are asserted in `serverless.config.test.ts`, and so is that `serverless.yml` reads no `${env:...}` value. The package checks are still to run.)
 - [ ] 5.2 Once 1.2–1.4 are done, set staging's `emailFrom: VistaQ <no-reply@vistaq.co>` and deploy staging through its workflow. Verify:
   - `describe-user-pool` shows `DEVELOPER`;
   - the owner receives a staging sign-in code from `no-reply@vistaq.co` that passes DKIM.
-- [ ] 5.3 Document the SES setup in the README:
+- [x] 5.3 Document the SES setup in the README:
   - the `vistaq-email` stack;
   - the sending policy;
   - the DKIM records;
@@ -97,7 +101,7 @@
   - why the region is Sydney;
   - the 50-a-day default cap.
 
-  Verify that the README commands match `infra/README.md`.
+  Verify that the README commands match `infra/README.md`. (done 2026-12-28: README section "Sign-in Email (SES)"; both commands are identical to the ones in `infra/README.md`.)
 
 ## 6. Production workflow
 
@@ -109,12 +113,12 @@
   - leave the Vercel and Supabase secrets in place.
 
   Verify with `gh api repos/VistaQ/vistaq-backend/environments/production`.
-- [ ] 6.3 Rewrite `.github/workflows/production.yml` on the `staging.yml` pattern:
+- [x] 6.3 Rewrite `.github/workflows/production.yml` on the `staging.yml` pattern:
   - runs on a push to `main` and on `workflow_dispatch`;
   - concurrency group `deploy-production` that never cancels;
   - verify, test, OIDC credentials, then `npx sls deploy --stage production`.
 
-  Verify that it differs from `staging.yml` only in the trigger branch, the concurrency group, the environment and the stage.
+  Verify that it differs from `staging.yml` only in the trigger branch, the concurrency group, the environment and the stage. (done 2026-12-28: `diff` shows those four lines and the workflow name.)
 
 ## 7. Production stack
 
@@ -125,6 +129,8 @@
   - no `emailFrom` yet.
 
   Verify with an owner-run `! npx sls package --stage production` that the template has the domain and mapping, `Retain` tables and bucket, a deletion-protected pool and `COGNITO_DEFAULT`.
+
+  (written 2026-12-28, after `describe-certificate` showed the 1.5 certificate `ISSUED` for `api.vistaq.co`; the params are asserted in `serverless.config.test.ts`. The package check is still to run.)
 - [ ] 7.2 Once this change is on `staging` and staging has deployed green, the owner dispatches the first production deploy with `! gh workflow run production.yml --ref staging`. Verify that the run succeeds and `vistaq-production` is `CREATE_COMPLETE`.
 - [ ] 7.3 Load production:
   - run `TABLE_PREFIX=prod_vistaq_ npm run seed:reference`;
