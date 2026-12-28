@@ -69,7 +69,8 @@ Left for the cutover change, after the frontend signs off:
 - **Config:**
   - `serverless.yml`: production params, SES params, CORS on the reports bucket, ETL parameters;
   - `.github/workflows/production.yml`;
-  - a new CloudFormation template for the SES identity in ap-southeast-2.
+  - a new CloudFormation template for the SES identity in ap-southeast-2;
+  - a new CloudFormation template for a stage's deploy role and its functions' permissions boundary.
 - **Dependencies:**
   - add `@aws-sdk/s3-presigned-post`;
   - remove `multer` and `@types/multer`;

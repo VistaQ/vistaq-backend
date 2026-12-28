@@ -113,7 +113,14 @@
 
 ## 6. Production workflow
 
-- [ ] 6.1 Create the IAM role `vistaq-backend-deploy-production`. It trusts the GitHub OIDC provider for `repo:VistaQ/vistaq-backend:environment:production`, with the same permissions as `vistaq-backend-deploy-staging`. Verify the trust policy with `aws iam get-role`.
+- [ ] 6.1 Create the deploy role `vistaq-backend-deploy-production` and the boundary `vistaq-production-lambda-boundary` from `infra/deploy-role.yml`, after the owner confirms. The role trusts the GitHub OIDC provider for `repo:VistaQ/vistaq-backend:environment:production`, and is limited to production's own resources (D3). The commands are in `infra/README.md`. Verify, in this order:
+  - owner-run `sls package` for dev and production: only production's function role has the boundary;
+  - the rehearsal: a throwaway `rehearsal` stage deploys from nothing with its own copy of the role, then updates with `emailFrom` set;
+  - on that stage, the API creates a user and starts a report upload, so the boundary does not block the functions;
+  - the rehearsal stage, its role stack and its params block are removed;
+  - after production's stack is created, `aws iam get-role` shows a trust policy with only the GitHub principal.
+
+  (written 2026-12-28: the template, the `lambdaBoundary` param and the unit tests. Checked offline only, with cfn-lint and a simulation of the calls a deploy makes. Nothing exists in AWS yet, so every check above is still to run.)
 - [ ] 6.2 Set up the `production` GitHub environment, after the owner confirms:
   - set the `AWS_DEPLOY_ROLE_ARN` variable;
   - the owner sets the `SERVERLESS_ACCESS_KEY` secret with `! gh secret set SERVERLESS_ACCESS_KEY --env production`;
@@ -139,7 +146,7 @@
   Verify with an owner-run `! npx sls package --stage production` that the template has the domain and mapping, `Retain` tables and bucket, a deletion-protected pool and `COGNITO_DEFAULT`.
 
   (done 2026-12-28, after `describe-certificate` showed the 1.5 certificate `ISSUED` for `api.vistaq.co`; the params are asserted in `serverless.config.test.ts`. The owner-run production package has the domain and mapping, `Retain` on the tables and bucket, a deletion-protected pool and `COGNITO_DEFAULT`.)
-- [ ] 7.2 Once this change is on `staging` and staging has deployed green, the owner dispatches the first production deploy with `! gh workflow run production.yml --ref staging`. Verify that the run succeeds and `vistaq-production` is `CREATE_COMPLETE`.
+- [ ] 7.2 Once 6.1 and 6.2 are done, this change is on `staging` and staging has deployed green, the owner dispatches the first production deploy with `! gh workflow run production.yml --ref staging`. Verify that the run succeeds and `vistaq-production` is `CREATE_COMPLETE`. Then set `HttpApiId` on the `vistaq-deploy-production` stack, as `infra/README.md` describes.
 - [ ] 7.3 Load production:
   - run `TABLE_PREFIX=prod_vistaq_ npm run seed:reference`;
   - the owner runs `! TABLE_PREFIX=prod_vistaq_ COGNITO_USER_POOL_ID=<prod pool> node scripts/create-admin.js <email> "<name>"`.
@@ -166,6 +173,7 @@
 
 ## Workflow follow-up
 
+- Before production holds real data, move staging's deploy role from `AdministratorAccess` to `infra/deploy-role.yml`, and limit the `staging` GitHub environment to the `staging` branch. Until then a staging workflow can reach production's data.
 - Archive the change once every task is done and the specs are synced.
 - Cutover change, after the frontend signs off on `stg-appv2.vistaq.co` against `stg-apiv2.vistaq.co`:
   - decide on and run the Supabase data migration;

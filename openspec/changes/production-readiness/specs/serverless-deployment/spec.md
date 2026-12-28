@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Infrastructure is declared in serverless.yml
-The system SHALL define every AWS resource a stage needs in `serverless.yml`, with no stage resource created by hand: functions, HTTP API, authorizer, user pool, table, stream mapping, queues and their permissions. Prerequisites that stages share or that depend on DNS outside AWS SHALL be created once outside the stage stack, recorded in the repository and referenced through stage params. These are the API domain certificates and the SES email identity.
+The system SHALL define every AWS resource a stage needs in `serverless.yml`, with no stage resource created by hand: functions, HTTP API, authorizer, user pool, table, stream mapping, queues and their permissions. Prerequisites SHALL be created outside the stage stack, recorded in the repository and referenced through stage params: the API domain certificates, the SES email identity, and a stage's deploy role and permissions boundary.
 
 #### Scenario: Fresh environment
 - **WHEN** the deploy command is run for a stage that does not exist
@@ -52,6 +52,17 @@ Staging SHALL deploy on every push to `staging`, and production on every push to
 #### Scenario: Overlapping deploys
 - **WHEN** a second production deploy starts while one is running
 - **THEN** the second waits until the first finishes
+
+### Requirement: Production deploy role is limited to production
+The production deploy role SHALL be able to change only production's own resources, and SHALL NOT be able to read or delete stored data directly. It SHALL be able to create the function role only with the production permissions boundary on it. Until the HTTP API's id is known, after the first deploy, the role MAY reach other HTTP APIs in the region.
+
+#### Scenario: Production role used against another stage
+- **WHEN** the production deploy role tries to change a staging table, function or user pool
+- **THEN** AWS denies the request
+
+#### Scenario: Function role without the boundary
+- **WHEN** the production deploy role tries to create the function role without the production permissions boundary, or to remove the boundary
+- **THEN** AWS denies the request
 
 ### Requirement: ETL credentials per stage
 The ETL service URL and key SHALL come from per-stage parameters stored in AWS. They SHALL NOT come from the repository, the workflow or the deploying machine's environment. A stage without these parameters SHALL deploy normally and behave as a stage with no ETL.

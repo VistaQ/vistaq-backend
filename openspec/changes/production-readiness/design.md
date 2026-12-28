@@ -33,7 +33,7 @@
 **Non-Goals:**
 - The cutover itself: DNS at Vercel, merging to `main`, the frontend release, and migrating Supabase data.
 - A separate AWS account for production.
-- A least-privilege deploy role. Production gets the same role shape as staging.
+- Narrowing staging's deploy role. It keeps `AdministratorAccess` in this change. It shares the account with production, so it has to move to `infra/deploy-role.yml` before production holds real data (see the follow-up in `tasks.md`).
 - An audit gate in CI.
 - A scheduler for the report-file cleanup.
 - Building the HTTP ETL.
@@ -57,6 +57,7 @@ A rollback on first create leaves the retained tables, bucket and user pool behi
 1. Check that the certificate is `ISSUED` before `apiCertificateArn` is added.
 2. Run `npx sls package --stage production` first, and inspect the template.
 3. Deploy the first time on `COGNITO_DEFAULT`, without `emailFrom`. SES is added in a later update. A change to `UserPool.EmailConfiguration` is "No interruption" in CloudFormation, so that update is safe. It also keeps the SES production-access review off the critical path.
+4. Rehearse the deploy role on a throwaway stage first (D3). A permission it lacks would otherwise show up as a rollback here.
 
 ### D3. The production workflow mirrors staging
 
@@ -66,7 +67,15 @@ A rollback on first create leaves the retained tables, bucket and user pool behi
   - `npm ci`, `npm run verify`, `npm test`;
   - `aws-actions/configure-aws-credentials` with `vars.AWS_DEPLOY_ROLE_ARN`;
   - `npx sls deploy --stage production`.
-- **Role.** The new `vistaq-backend-deploy-production` trusts `repo:VistaQ/vistaq-backend:environment:production` through the existing GitHub OIDC provider. It has the same permissions as the staging role.
+- **Role.** The new `vistaq-backend-deploy-production` trusts `repo:VistaQ/vistaq-backend:environment:production` through the existing GitHub OIDC provider. `infra/deploy-role.yml` creates it, one stack per stage, together with a permissions boundary for the stage's functions.
+  - **Limits.** It can change only resources named for its stage (`vistaq-production-*`, `prod_vistaq_*`, `api.vistaq.co`). It cannot read table data, report files or users, and it cannot delete the stack, a table, the reports bucket or the user pool.
+  - **User pool.** Its id is random, so the role is limited by the `STAGE` tag that Serverless puts on every stack.
+  - **HTTP API.** Its id is random too, and AWS does not document that an HTTP API's routes and integrations inherit its tags. So the role reaches every HTTP API in the region until `HttpApiId` is set, right after the first deploy.
+  - **Boundary.** The deploy has to create the functions' role. Without a cap it could give that role admin rights and run code with it. So it can only write that one role, and only with `vistaq-production-lambda-boundary` on it. `serverless.yml` adds the boundary where a stage sets `lambdaBoundary`, which only production does.
+  - **What stays possible.** The role deploys code, and that code can read production's data. The branch policy and review are the guard for that.
+  - **Shared bucket.** Serverless calls `CreateBucket` on its shared deployment bucket on every deploy and stops if that is denied, so the role allows it on that bucket name. Its files are limited to `serverless/vistaq/production/`.
+  - **Rejected: `AdministratorAccess`**, as staging has. It reaches everything in the account.
+  - **Rejected: `PowerUserAccess`.** It cannot create the functions' role, so the first deploy would fail, and it can still read and delete every stage's data.
 - **Branch policy.** The `production` environment's deployment branches are limited to `main` and `staging`.
   - The first deploy is `gh workflow run production.yml --ref staging`. A dispatch runs the copy of the file on that branch, and the file already exists on the default branch, so the dispatch is accepted.
   - The cutover change removes `staging` from the policy.
@@ -175,6 +184,7 @@ After the first deploy:
 
 ## Risks / Trade-offs
 
+- **[The deploy role lacks a permission]** → the policy was checked only offline, against AWS's published resource schemas and the Serverless source. The rehearsal in 6.1 deploys, updates and uses a throwaway stage with it before production does. A later gap fails an update, which rolls back without touching data.
 - **[The first create rolls back and leaves retained resources]** → follow D2's order and `sls package` first, and never `sls remove` production. If it happens anyway, delete the leftover tables and pool by hand before retrying. The stack holds no data yet.
 - **[SES production access is slow or refused]** → production launches on `COGNITO_DEFAULT`, still inside the 50-a-day shared cap. The cutover waits for access. Staging stays on the default meanwhile.
 - **[The SES service principal or region rules differ from the docs]** → try staging first. The update doesn't interrupt the pool, and removing `emailFrom` reverts it.
@@ -191,7 +201,7 @@ After the first deploy:
    - the SES identity, DKIM records and production-access request in ap-southeast-2;
    - the `api.vistaq.co` certificate and its validation record.
 2. Land the code (D5 to D7) and the SES params (D4), then check them on dev.
-3. Set up the production role, environment and workflow (D3).
+3. Rehearse the deploy role on a throwaway stage, then set up the production role, environment and workflow (D3).
 4. Merge to `staging`, so CI deploys staging and the sync PR reaches the frontend.
 5. Dispatch the first production deploy from `staging` (D2), then load and check it (D9).
 6. Once SES has production access, switch staging on, then production.
