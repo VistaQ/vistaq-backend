@@ -98,9 +98,11 @@
   `UseSes` tests `emailFrom`. Leave `emailFrom` unset on every stage for now. Verify with owner-run `sls package` for dev and staging that both still use `COGNITO_DEFAULT`. Then set `emailFrom` temporarily, re-run the package, and check that the template shows `DEVELOPER` with the Sydney `SourceArn`.
 
   (done 2026-12-28; the condition, sender and identity ARN are asserted in `serverless.config.test.ts`, and so is that `serverless.yml` reads no `${env:...}` value. The owner-run dev and staging packages both use `COGNITO_DEFAULT`. With a temporary `emailFrom`, since removed, the dev package shows `DEVELOPER`, that sender and the Sydney `SourceArn`.)
-- [ ] 5.2 Once 1.2–1.4 are done, set staging's `emailFrom: VistaQ <no-reply@vistaq.co>` and deploy staging through its workflow. Verify:
+- [x] 5.2 Once 1.2–1.4 are done, set staging's `emailFrom: VistaQ <no-reply@vistaq.co>` and deploy staging through its workflow. Verify:
   - `describe-user-pool` shows `DEVELOPER`;
   - the owner receives a staging sign-in code from `no-reply@vistaq.co` that passes DKIM.
+
+  (done 2026-12-29: run 52365275268 deployed `dcded60` to staging. `describe-user-pool` shows `DEVELOPER` with that sender. The owner signed in on `stg-appv2.vistaq.co` with a code from `VistaQ <no-reply@vistaq.co>`, and the email shows `DKIM: PASS` for `vistaq.co`.)
 - [x] 5.3 Document the SES setup in the README:
   - the `vistaq-email` stack;
   - the sending policy;
