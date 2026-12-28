@@ -128,7 +128,7 @@
 
 ## 7. Production stack
 
-- [ ] 7.1 Add the production params:
+- [x] 7.1 Add the production params:
   - `allowedOrigins: [https://app.vistaq.co]`;
   - `apiDomainName: api.vistaq.co`;
   - `apiCertificateArn` from 1.5 (once it is `ISSUED`);
@@ -136,7 +136,7 @@
 
   Verify with an owner-run `! npx sls package --stage production` that the template has the domain and mapping, `Retain` tables and bucket, a deletion-protected pool and `COGNITO_DEFAULT`.
 
-  (written 2026-12-28, after `describe-certificate` showed the 1.5 certificate `ISSUED` for `api.vistaq.co`; the params are asserted in `serverless.config.test.ts`. The package check is still to run.)
+  (done 2026-12-28, after `describe-certificate` showed the 1.5 certificate `ISSUED` for `api.vistaq.co`; the params are asserted in `serverless.config.test.ts`. The owner-run production package has the domain and mapping, `Retain` on the tables and bucket, a deletion-protected pool and `COGNITO_DEFAULT`.)
 - [ ] 7.2 Once this change is on `staging` and staging has deployed green, the owner dispatches the first production deploy with `! gh workflow run production.yml --ref staging`. Verify that the run succeeds and `vistaq-production` is `CREATE_COMPLETE`.
 - [ ] 7.3 Load production:
   - run `TABLE_PREFIX=prod_vistaq_ npm run seed:reference`;
