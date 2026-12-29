@@ -272,6 +272,13 @@ describe('serverless.yml gateway routes', () => {
       'https://app.vistaq.co',
     ]);
   });
+
+  it("lets the frontend's code read a call's correlation id, also when the gateway refuses it", () => {
+    expect(config.provider.httpApi.cors.exposedResponseHeaders).toEqual([
+      'apigw-requestid',
+      'x-correlation-id',
+    ]);
+  });
 });
 
 describe('serverless.yml reports bucket', () => {

@@ -55,6 +55,9 @@ provider:
         - PATCH
         - POST
         - PUT
+      exposedResponseHeaders:
+        - apigw-requestid
+        - x-correlation-id
       allowCredentials: true
       maxAge: 3600
     authorizers:

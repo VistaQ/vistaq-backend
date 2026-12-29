@@ -82,6 +82,10 @@ Every stage SHALL log each API request with its time, method, path, status and d
 - **WHEN** an API request fails with a server error
 - **THEN** the answer has the correlation id in its `x-correlation-id` header, and the request log and the error log each have a line with that id
 
+#### Scenario: The frontend shows the id
+- **WHEN** a call from an allowed frontend origin is answered by the API or refused by the gateway
+- **THEN** the frontend's code can read the id from the `x-correlation-id` or `apigw-requestid` header
+
 #### Scenario: Points fail after a saved change
 - **WHEN** a prospect is saved and awarding its points fails
 - **THEN** the error log names the correlation id of the request that saved it
