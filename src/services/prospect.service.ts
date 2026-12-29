@@ -219,7 +219,10 @@ class ProspectService {
         updateData.appointment_location = data.appointmentLocation;
       if (data.appointmentStatus !== undefined) {
         updateData.appointment_status = data.appointmentStatus;
-        if (data.appointmentStatus === 'done') {
+        if (
+          data.appointmentStatus === 'done' &&
+          !existing.appointment_completed_at
+        ) {
           updateData.appointment_completed_at = nowUtc();
         }
       }
@@ -228,7 +231,10 @@ class ProspectService {
       if (data.products !== undefined) updateData.products_sold = data.products;
       if (data.salesOutcome !== undefined) {
         updateData.sales_outcome = data.salesOutcome;
-        if (data.salesOutcome === 'successful') {
+        if (
+          data.salesOutcome === 'successful' &&
+          !existing.sales_completed_at
+        ) {
           updateData.sales_completed_at = nowUtc();
         }
       }
