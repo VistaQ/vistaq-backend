@@ -1,4 +1,5 @@
 import type {
+  Context,
   SQSBatchItemFailure,
   SQSBatchResponse,
   SQSEvent,
@@ -7,15 +8,19 @@ import type {
 import activityStatsService, {
   type IRecomputeMessage,
 } from '@src/services/activityStats.service';
+import { logError } from '@src/utils/logger';
 
 // Messages are grouped by agent so each agent recomputes once per batch. When
 // an agent fails, all of its messages are reported so the FIFO group keeps its
 // order on the retry; other agents are unaffected.
-export async function handler(event: SQSEvent): Promise<SQSBatchResponse> {
+export async function handler(
+  event: SQSEvent,
+  context?: Context,
+): Promise<SQSBatchResponse> {
   const batchItemFailures: SQSBatchItemFailure[] = [];
   const byAgent = new Map<
     string,
-    { messageIds: string[]; prospectIds: string[] }
+    { messageIds: string[]; prospectIds: string[]; correlationIds: string[] }
   >();
   for (const record of event.Records) {
     try {
@@ -23,11 +28,18 @@ export async function handler(event: SQSEvent): Promise<SQSBatchResponse> {
       const entry = byAgent.get(body.agent_id) ?? {
         messageIds: [],
         prospectIds: [],
+        correlationIds: [],
       };
       entry.messageIds.push(record.messageId);
       entry.prospectIds.push(...(body.prospect_ids ?? []));
+      if (body.correlation_id) entry.correlationIds.push(body.correlation_id);
       byAgent.set(body.agent_id, entry);
-    } catch {
+    } catch (error) {
+      logError('queue_message_failed', error, {
+        requestId: context?.awsRequestId,
+        consumer: 'statsRecompute',
+        messageId: record.messageId,
+      });
       batchItemFailures.push({ itemIdentifier: record.messageId });
     }
   }
@@ -36,7 +48,14 @@ export async function handler(event: SQSEvent): Promise<SQSBatchResponse> {
     Array.from(byAgent.entries()).map(async ([agentId, entry]) => {
       try {
         await activityStatsService.recompute(agentId, entry.prospectIds);
-      } catch {
+      } catch (error) {
+        logError('recompute_failed', error, {
+          requestId: context?.awsRequestId,
+          consumer: 'statsRecompute',
+          agentId,
+          recordIds: entry.prospectIds,
+          correlationIds: entry.correlationIds,
+        });
         batchItemFailures.push(
           ...entry.messageIds.map((itemIdentifier) => ({ itemIdentifier })),
         );

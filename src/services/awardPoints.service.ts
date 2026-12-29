@@ -5,6 +5,7 @@ import pointTransactionRepository from '@src/repositories/pointTransaction.repos
 import type { PointCategory } from '@src/types/agentPoints.types';
 import type { IStreamChange } from '@src/types/stream.types';
 import { handleServiceError } from '@src/utils/errorHandlers';
+import { logError, logWarning } from '@src/utils/logger';
 
 /******************************************************************************
                             Types
@@ -124,9 +125,15 @@ class AwardPointsService {
       if (!session) return;
       const activity = COACHING_TYPE_ACTIVITY[session.coaching_type];
       const hours = sessionHours(session.start_date, session.end_date);
-      // Unknown coaching types and invalid durations award nothing; the spec's
-      // warning for them waits for the logging replacement (see logging.md).
-      if (!activity || hours === null) return;
+      if (!activity || hours === null) {
+        logWarning('coaching_points_skipped', {
+          reason: activity ? 'invalid duration' : 'unknown coaching type',
+          coachingType: session.coaching_type,
+          sessionId: session.id,
+          recordId: row.id,
+        });
+        return;
+      }
 
       // The attendance row is the subject, so each attendee of a session gets
       // their own award.
@@ -151,9 +158,13 @@ class AwardPointsService {
         pointActivityTypeRepository.findByName(pending.activity),
         pointConfigRepository.findByActivity(pending.activity),
       ]);
-      // A missing type or config awards nothing (the spec's error log for it
-      // waits for the logging replacement).
-      if (!activityType || !config) return;
+      if (!activityType || !config) {
+        logError('points_not_configured', undefined, {
+          activity: pending.activity,
+          recordId: pending.subjectId,
+        });
+        return;
+      }
 
       let points = config.points * (pending.hours ?? 1);
       if (pending.activity === 'prospect_deleted') {

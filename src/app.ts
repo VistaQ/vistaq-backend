@@ -4,9 +4,11 @@ import helmet from 'helmet';
 import path from 'path';
 
 import healthController from '@src/controllers/health.controller';
+import { correlation } from '@src/middleware/correlation';
 import { RouteError } from '@src/models/errors/route.error';
 import router from '@src/routes/router';
 import HttpStatusCodes from '@src/utils/HttpStatusCodes';
+import { logError } from '@src/utils/logger';
 
 import EnvVars from './utils/env';
 
@@ -19,6 +21,8 @@ const app = express();
 /******************************************************************************
                                 Middleware
 ******************************************************************************/
+
+app.use(correlation);
 
 // Parse JSON bodies
 app.use(express.json());
@@ -54,14 +58,19 @@ app.get('/openapi.yaml', (_req: Request, res: Response) => {
                             Error Handler
 ******************************************************************************/
 
-app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-  if (err instanceof RouteError) {
-    res.status(err.status).json({ message: err.message });
-  } else {
-    res.status(HttpStatusCodes.INTERNAL_SERVER_ERROR).json({
-      message: 'Server Error',
+app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
+  const known = err instanceof RouteError;
+  const status = known ? err.status : HttpStatusCodes.INTERNAL_SERVER_ERROR;
+  if (status >= HttpStatusCodes.INTERNAL_SERVER_ERROR) {
+    logError('request_failed', err, {
+      correlationId: String(res.getHeader('x-correlation-id')),
+      requestId: req.apiGateway?.context?.awsRequestId,
+      method: req.method,
+      path: req.originalUrl.split('?')[0],
+      status,
     });
   }
+  res.status(status).json({ message: known ? err.message : 'Server Error' });
 });
 
 /******************************************************************************

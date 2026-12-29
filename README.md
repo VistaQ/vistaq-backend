@@ -83,6 +83,29 @@ npx sls remove --stage dev
 
 Pushing to `staging` deploys the staging stage through `.github/workflows/staging.yml`, after lint, type-check and the unit tests pass. The workflow's `staging` environment needs the `AWS_DEPLOY_ROLE_ARN` variable (an IAM role that trusts GitHub's OIDC provider for this repository's `staging` environment) and the `SERVERLESS_ACCESS_KEY` secret.
 
+## Logs
+
+Each stage keeps two logs in CloudWatch for 30 days:
+
+- **Request log**, `/aws/http-api/vistaq-<stage>`: time, method, path, status and duration of every API call, including those the gateway refuses.
+- **Error log**, in the functions' own groups `/aws/lambda/vistaq-<stage>-<function>`: the cause of each server error, failed stream record and skipped award.
+
+Every line has a `correlationId`. The API sends the same id back in the `x-correlation-id` header, and the points and figures that follow from a request carry it too. When the gateway refuses a request, for example with a 401, the same id is in the `apigw-requestid` header instead. To find everything about one request, search both groups for it in CloudWatch Logs Insights:
+
+```
+fields @timestamp, @log, @message
+| filter @message like "<correlation id>"
+| sort @timestamp asc
+```
+
+To watch a log as it is written:
+
+```bash
+aws logs tail /aws/http-api/vistaq-staging --region ap-southeast-5 --follow
+```
+
+Emails, phone numbers, sign-in codes and tokens stay out of both logs. `.claude/rules/logging.md` has the rules for new log lines.
+
 ## Sign-in Email (SES)
 
 Cognito emails a code for every sign-in. A stage sends it in one of two ways, chosen by the `emailFrom` param in `serverless.yml`:

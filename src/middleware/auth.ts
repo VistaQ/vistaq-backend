@@ -1,10 +1,12 @@
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
 import type { NextFunction, Request, Response } from 'express';
 
+import { ServiceError } from '@src/models/errors/layer.errors';
 import { RouteError } from '@src/models/errors/route.error';
 import authService from '@src/services/auth.service';
 import EnvVars from '@src/utils/env';
 import HttpStatusCodes from '@src/utils/HttpStatusCodes';
+import { logError } from '@src/utils/logger';
 
 /******************************************************************************
                             Auth Middleware
@@ -89,7 +91,13 @@ export async function authenticate(
     };
 
     next();
-  } catch {
+  } catch (error) {
+    // A bad token also lands here, but only a failed user lookup is our fault.
+    if (error instanceof ServiceError) {
+      logError('user_lookup_failed', error, {
+        requestId: req.apiGateway?.context?.awsRequestId,
+      });
+    }
     next(new RouteError(HttpStatusCodes.UNAUTHORIZED, 'Unauthorized'));
   }
 }

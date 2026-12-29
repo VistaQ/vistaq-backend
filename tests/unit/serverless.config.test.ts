@@ -36,6 +36,8 @@ interface IResource {
 interface IServerlessConfig {
   params: Record<string, Record<string, unknown>>;
   provider: {
+    logRetentionInDays: number;
+    logs: { httpApi: { format: string } };
     environment: Record<string, unknown>;
     httpApi: {
       cors: Record<string, unknown>;
@@ -137,6 +139,23 @@ describe('serverless.yml permissions boundary', () => {
         },
       },
     });
+  });
+});
+
+describe('serverless.yml logs', () => {
+  it('logs each API request with its correlation id, and nothing that identifies the caller', () => {
+    expect(JSON.parse(config.provider.logs.httpApi.format)).toEqual({
+      correlationId: '$context.requestId',
+      time: '$context.requestTime',
+      method: '$context.httpMethod',
+      path: '$context.path',
+      status: '$context.status',
+      durationMs: '$context.responseLatency',
+    });
+  });
+
+  it('keeps every log for 30 days', () => {
+    expect(config.provider.logRetentionInDays).toBe(30);
   });
 });
 

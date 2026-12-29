@@ -151,6 +151,18 @@ Resources:
                   - logs:DescribeLogGroups
                   - logs:DescribeResourcePolicies
                 Resource: '*'
+              # What AWS asks for to send an HTTP API's request log to a log
+              # group. These actions cannot be limited to one.
+              - Sid: RequestLogDelivery
+                Effect: Allow
+                Action:
+                  - logs:CreateLogDelivery
+                  - logs:DeleteLogDelivery
+                  - logs:GetLogDelivery
+                  - logs:ListLogDeliveries
+                  - logs:PutResourcePolicy
+                  - logs:UpdateLogDelivery
+                Resource: '*'
               - Sid: DeployParameters
                 Effect: Allow
                 Action: ssm:GetParameter
@@ -233,7 +245,10 @@ Resources:
                   - logs:PutRetentionPolicy
                   - logs:TagResource
                   - logs:UntagResource
-                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/vistaq-${Stage}-*
+                Resource:
+                  - !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/http-api/vistaq-${Stage}
+                  - !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/http-api/vistaq-${Stage}:*
+                  - !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/vistaq-${Stage}-*
               - Sid: Queues
                 Effect: Allow
                 Action:

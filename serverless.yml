@@ -37,6 +37,11 @@ provider:
   stage: ${opt:stage, 'dev'}
   memorySize: 1024
   timeout: 29
+  logRetentionInDays: 30
+  logs:
+    httpApi:
+      # No address, browser or caller here: the path is the only thing a caller writes.
+      format: '{"correlationId":"$context.requestId","time":"$context.requestTime","method":"$context.httpMethod","path":"$context.path","status":"$context.status","durationMs":"$context.responseLatency"}'
   httpApi:
     payload: '2.0'
     cors:

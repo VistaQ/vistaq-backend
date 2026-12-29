@@ -184,6 +184,21 @@
 
   (written 2026-12-29, and left open until 7.2–7.5 have run its commands on production. The health, `--resolve`, preflight and stack output commands were tried against staging.)
 
+## 8. Logs
+
+- [x] 8.1 Add the request log, the error log and the correlation id:
+  - `serverless.yml`: the gateway's request log, and 30 days for every log;
+  - `src/utils/logger.ts` and `src/utils/correlation.ts`, used by the central error handler and the stream and queue handlers;
+  - `infra/deploy-role.yml`: the actions AWS needs to send the request log;
+  - the README's "Logs" section and `.claude/rules/logging.md`.
+
+  Verify with unit tests that one id goes from the request to its points and figures, and that no email, phone number, sign-in code or token is logged.
+- [ ] 8.2 After the owner confirms, update the `vistaq-deploy-staging` stack from the template, then deploy staging. Verify:
+  - a request shows up in `/aws/http-api/vistaq-staging` with its status and duration, and without its query string;
+  - the `x-correlation-id` of a request is in its line;
+  - all four function log groups and the request log keep 30 days.
+- [ ] 8.3 Update the `vistaq-deploy-production` stack from the template before the first production deploy (7.2).
+
 ## Workflow follow-up
 
 - Archive the change once every task is done and the specs are synced.

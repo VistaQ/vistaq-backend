@@ -7,6 +7,7 @@ import type {
   ICoachingSession,
   ICoachingSessionAttendance,
 } from '@src/types/coachingSession.types';
+import { currentCorrelationId } from '@src/utils/correlation';
 import { handleRepositoryError } from '@src/utils/errorHandlers';
 import { nowUtc, toUtc } from '@src/utils/period';
 
@@ -59,6 +60,8 @@ export interface IAttendanceItem {
   group_name?: string;
   status: string;
   joined_at?: string;
+  /** The API request that joined, for the logs of the stream consumer. */
+  correlation_id?: string;
   created_at: string;
   updated_at: string;
 }
@@ -564,14 +567,20 @@ class CoachingSessionRepository {
     try {
       const now = nowUtc();
       const one = { ':one': 1 };
+      const correlationId = currentCorrelationId();
       if (existing) {
         await dynamoService.transactWrite([
           attendance.updateItem(
             { session_id: sessionId, agent_key: record.agent_id },
-            'SET status = :joined, joined_at = :now, updated_at = :now',
+            'SET status = :joined, joined_at = :now, updated_at = :now' +
+              (correlationId ? ', correlation_id = :correlation' : ''),
             {
               condition: 'status <> :joined',
-              values: { ':joined': 'joined', ':now': now },
+              values: {
+                ':joined': 'joined',
+                ':now': now,
+                ...(correlationId && { ':correlation': correlationId }),
+              },
             },
           ),
           sessions.updateItem({ id: sessionId }, 'ADD attendance_joined :one', {
@@ -597,6 +606,7 @@ class CoachingSessionRepository {
         ...(record.group_name && { group_name: record.group_name }),
         status: 'joined',
         joined_at: now,
+        ...(correlationId && { correlation_id: correlationId }),
         created_at: now,
         updated_at: now,
       };

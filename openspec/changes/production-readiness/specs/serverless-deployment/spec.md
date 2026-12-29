@@ -74,3 +74,22 @@ The ETL service URL and key SHALL come from per-stage parameters stored in AWS. 
 #### Scenario: Stage without ETL parameters
 - **WHEN** a stage with no ETL parameters is deployed
 - **THEN** the deploy succeeds and every key-authenticated internal route answers 401
+
+### Requirement: Requests and failures are logged with a correlation id
+Every stage SHALL log each API request with its time, method, path, status and duration, and each server error, failed stream record and failed recompute with its cause. Every line SHALL carry the correlation id of the API request behind it, where there is one. Logs SHALL be kept for 30 days and SHALL NOT contain emails, phone numbers, sign-in codes or tokens.
+
+#### Scenario: Server error
+- **WHEN** an API request fails with a server error
+- **THEN** the answer has the correlation id in its `x-correlation-id` header, and the request log and the error log each have a line with that id
+
+#### Scenario: Points fail after a saved change
+- **WHEN** a prospect is saved and awarding its points fails
+- **THEN** the error log names the correlation id of the request that saved it
+
+#### Scenario: Error text with personal data
+- **WHEN** the cause of an error quotes an email, phone number, sign-in code or token
+- **THEN** the logged line shows a placeholder instead
+
+#### Scenario: Refused by the gateway
+- **WHEN** the gateway refuses a request before it reaches the application
+- **THEN** the request log still has a line for it

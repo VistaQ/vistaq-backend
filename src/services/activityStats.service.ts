@@ -4,6 +4,7 @@ import sqsService, { type IFifoMessage } from '@src/services/sqs.service';
 import type { IProspect } from '@src/types/auth.types';
 import type { IStreamChange } from '@src/types/stream.types';
 import type { IUserStats } from '@src/types/userStats.types';
+import { correlationIdOf } from '@src/utils/correlation';
 import EnvVars from '@src/utils/env';
 import { handleServiceError } from '@src/utils/errorHandlers';
 import { monthBucketUtc } from '@src/utils/period';
@@ -76,6 +77,7 @@ export function computeBuckets(
 export interface IRecomputeMessage {
   agent_id: string;
   prospect_ids: string[];
+  correlation_id?: string;
 }
 
 class ActivityStatsService {
@@ -97,10 +99,12 @@ class ActivityStatsService {
         const prospectId = images
           .map((image) => image.id)
           .find((id): id is string => typeof id === 'string');
+        const correlationId = correlationIdOf(change);
         for (const agentId of agents) {
           const body: IRecomputeMessage = {
             agent_id: agentId,
             prospect_ids: prospectId ? [prospectId] : [],
+            ...(correlationId && { correlation_id: correlationId }),
           };
           messages.push({
             id: `${index}-${messages.length}`,

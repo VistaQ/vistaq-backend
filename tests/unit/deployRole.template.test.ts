@@ -100,6 +100,20 @@ describe('infra/deploy-role.yml deploy policy', () => {
     }
   });
 
+  it('can create the request log and send it to its own log group', () => {
+    const allowed = (action: string) =>
+      deploy.filter((s) => [s.Action].flat().includes(action)).flatMap((s) => s.Resource);
+
+    for (const action of ['CreateLogDelivery', 'UpdateLogDelivery', 'GetLogDelivery', 'ListLogDeliveries', 'DeleteLogDelivery', 'PutResourcePolicy', 'DescribeResourcePolicies']) {
+      expect(allowed(`logs:${action}`)).toEqual(['*']);
+    }
+    for (const action of ['CreateLogGroup', 'PutRetentionPolicy', 'TagResource']) {
+      expect(allowed(`logs:${action}`)).toContain(
+        'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/http-api/vistaq-${Stage}',
+      );
+    }
+  });
+
   it('uses no wildcard beyond reading function and bucket settings', () => {
     expect(actionsOf(deploy).filter((a) => a.includes('*'))).toEqual([
       'lambda:Get*',

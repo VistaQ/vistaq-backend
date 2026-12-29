@@ -8,6 +8,7 @@ import type {
   IProspect,
   IStageEntry,
 } from '@src/types/auth.types';
+import { currentCorrelationId } from '@src/utils/correlation';
 import { handleRepositoryError } from '@src/utils/errorHandlers';
 import { nowUtc } from '@src/utils/period';
 
@@ -17,6 +18,8 @@ import { nowUtc } from '@src/utils/period';
 
 export interface IProspectItem {
   id: string;
+  /** The API request that last saved it, for the logs of the stream consumers. */
+  correlation_id?: string;
   agent_id: string;
   prospect_name: string;
   prospect_email?: string;
@@ -128,8 +131,9 @@ class ProspectRepository {
         created_at: now,
         updated_at: now,
       };
+      const correlationId = currentCorrelationId();
       await prospects.put(
-        { ...item },
+        { ...item, ...(correlationId && { correlation_id: correlationId }) },
         {
           condition: 'attribute_not_exists(id)',
         },
@@ -233,9 +237,11 @@ class ProspectRepository {
     data: IProspectUpdate,
   ): Promise<IProspect> {
     try {
-      const updated = await prospects.updateFields({ id: prospectId }, data, {
-        condition: 'attribute_exists(id)',
-      });
+      const updated = await prospects.updateFields(
+        { id: prospectId },
+        { ...data, correlation_id: currentCorrelationId() },
+        { condition: 'attribute_exists(id)' },
+      );
       if (!updated) {
         throw new ProspectNotFoundError();
       }
