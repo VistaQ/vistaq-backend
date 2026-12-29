@@ -213,6 +213,14 @@
   - decide what a seminar is worth per hour. The configs have two unused values, `coaching_2_full_days_attended` (20) and `coaching_2_hours_online_attended` (10);
   - use one activity name in the points rule, `scripts/seed-reference-data.js` and the frontend's Rewards page, which already expects `coaching_seminar_attended`;
   - decide whether seminars attended before the fix get points. The fix alone only covers later ones.
+- Coaching no-shows, planned by the owner on 2026-12-30 as its own change, not started: make marking them event-driven, so the frontend no longer calls the API for it. Today the Coaching page calls `POST /coaching-sessions/{sessionId}/mark-non-attendees` for every ended session with a no-show, each time it opens. The change replaces the idea of a pending count in the session list. To plan it:
+  - the end of a session changes no record, so a DynamoDB stream alone cannot trigger it. It needs a timer, such as one EventBridge Scheduler schedule per session at its end time (the service works in ap-southeast-5), that runs the existing `markPendingAsDidNotAttend`;
+  - move the timer when a session's end time changes, and remove it when the session is cancelled or deleted. Agents added after the end need marking too;
+  - decide whether an agent may still join after the end. The API allows it today, and it earns points;
+  - mark the sessions that ended before the change once;
+  - give the marking its own correlation id, because no API request is behind it;
+  - the deploy role and the functions' permissions boundary need rights for the timers;
+  - afterwards, remove the marking from the frontend's `pages/Coaching.tsx`, then the API route. Until then both must stay, or no-shows remain pending.
 - Cutover change, after the frontend signs off on `stg-appv2.vistaq.co` against `stg-apiv2.vistaq.co`:
   - decide on and run the Supabase data migration;
   - point `api.vistaq.co` at the regional domain on Vercel;
