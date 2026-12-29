@@ -485,6 +485,7 @@ class CoachingSessionRepository {
   ): Promise<void> {
     try {
       const now = nowUtc();
+      const correlationId = currentCorrelationId();
       const results = await Promise.all(
         records.map((record) =>
           attendance
@@ -499,6 +500,7 @@ class CoachingSessionRepository {
                 ...(record.group_id && { group_id: record.group_id }),
                 ...(record.group_name && { group_name: record.group_name }),
                 status: 'pending',
+                ...(correlationId && { correlation_id: correlationId }),
                 created_at: now,
                 updated_at: now,
               },
@@ -635,18 +637,21 @@ class CoachingSessionRepository {
         values: { ':session': sessionId, ':pending': 'pending' },
       });
       const now = nowUtc();
+      const correlationId = currentCorrelationId();
       await Promise.all(
         pending.map((row) =>
           attendance
             .update(
               { session_id: sessionId, agent_key: row.agent_key },
-              'SET status = :dna, updated_at = :now',
+              'SET status = :dna, updated_at = :now' +
+                (correlationId ? ', correlation_id = :correlation' : ''),
               {
                 condition: 'status = :pending',
                 values: {
                   ':dna': 'did_not_attend',
                   ':pending': 'pending',
                   ':now': now,
+                  ...(correlationId && { ':correlation': correlationId }),
                 },
               },
             )

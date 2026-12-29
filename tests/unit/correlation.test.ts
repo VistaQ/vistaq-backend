@@ -1,5 +1,7 @@
 import { SendMessageBatchCommand, SQSClient } from '@aws-sdk/client-sqs';
 import {
+  BatchGetCommand,
+  BatchWriteCommand,
   DynamoDBDocumentClient,
   GetCommand,
   PutCommand,
@@ -174,6 +176,43 @@ describe('one correlation id from the request to its points and figures', () => 
     expect(answer.statusCode).toBe(200);
     const [join] = ddb.commandCalls(TransactWriteCommand)[0].args[0].input.TransactItems!;
     expect(join.Put!.Item).toMatchObject({ status: 'joined', correlation_id: REQUEST_ID });
+  });
+
+  it('saves the id when a session is created for agents, and when they are marked as not attending', async () => {
+    const id = '3fa85f64-5717-4562-b3fc-2c963f66afa6';
+    ddb.on(GetCommand, { TableName: `${PREFIX}Users` }).resolves({
+      Item: { id: 'a1', name: 'Trainer', email: 't@example.com', role: 'master_trainer', status: 'active' },
+    });
+    ddb.on(BatchGetCommand).resolves({ Responses: { [`${PREFIX}Users`]: [{ id, name, email, role: 'agent', status: 'active' }] } });
+    ddb.on(PutCommand).resolves({});
+    ddb.on(UpdateCommand).resolves({});
+    ddb.on(BatchWriteCommand).resolves({});
+    ddb.on(TransactWriteCommand).resolves({});
+    ddb.on(QueryCommand).resolves({ Items: [] });
+
+    const created = await call('POST', '/api/coaching-sessions', {
+      coachingType: 'group_coaching',
+      title: 'Talk',
+      startDate: '2099-12-01T01:00:00Z',
+      endDate: '2099-12-01T02:00:00Z',
+      trainingMode: 'online',
+      agentIds: [id],
+    });
+
+    expect(created).toMatchObject({ statusCode: 201 });
+    const pending = ddb.commandCalls(PutCommand).map((c) => c.args[0].input).find((i) => i.TableName === `${PREFIX}CoachingAttendance`);
+    expect(pending?.Item).toMatchObject({ status: 'pending', correlation_id: REQUEST_ID });
+
+    ddb.on(GetCommand, { TableName: `${PREFIX}CoachingSessions` }).resolves({
+      Item: { id, created_by: 'a1', group_ids: [], agent_ids: [], start_date: '2026-12-01T01:00:00.000Z', end_date: '2026-12-01T02:00:00.000Z' },
+    });
+    ddb.on(QueryCommand, { TableName: `${PREFIX}CoachingAttendance` }).resolves({ Items: [{ session_id: id, agent_key: 'a2', status: 'pending' }] });
+
+    const marked = await call('POST', `/api/coaching-sessions/${id}/mark-non-attendees`);
+
+    expect(marked).toMatchObject({ statusCode: 200 });
+    const mark = ddb.commandCalls(UpdateCommand).map((c) => c.args[0].input).find((i) => i.TableName === `${PREFIX}CoachingAttendance`);
+    expect(Object.values(mark?.ExpressionAttributeValues ?? {})).toEqual(expect.arrayContaining(['did_not_attend', REQUEST_ID]));
   });
 
   it('does not blame the last save for a failed delete', async () => {
