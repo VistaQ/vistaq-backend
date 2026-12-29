@@ -193,10 +193,12 @@
   - the README's "Logs" section and `.claude/rules/logging.md`.
 
   Verify with unit tests that one id goes from the request to its points and figures, and that no email, phone number, sign-in code or token is logged.
-- [ ] 8.2 After the owner confirms, update the `vistaq-deploy-staging` stack from the template, then deploy staging. Verify:
+- [x] 8.2 After the owner confirms, update the `vistaq-deploy-staging` stack from the template, then deploy staging. Verify:
   - a request shows up in `/aws/http-api/vistaq-staging` with its status and duration, and without its query string;
   - the `x-correlation-id` of a request is in its line;
   - all four function log groups and the request log keep 30 days.
+
+  (done 2026-12-30: 16 of 16 test calls were logged, 16 to 49 seconds after they were made. No server error happened, so the error log has not been seen on staging yet.)
 - [ ] 8.3 Update the `vistaq-deploy-production` stack from the template before the first production deploy (7.2).
 
 ## Workflow follow-up
