@@ -187,6 +187,10 @@
 ## Workflow follow-up
 
 - Archive the change once every task is done and the specs are synced.
+- Seminar points, postponed by the owner on 2026-12-29: attending a seminar earns nothing. The app and API save the session type as `seminar`, but `COACHING_TYPE_ACTIVITY` in `src/services/awardPoints.service.ts` looks for `seminar_attended`. To fix it:
+  - decide what a seminar is worth per hour. The configs have two unused values, `coaching_2_full_days_attended` (20) and `coaching_2_hours_online_attended` (10);
+  - use one activity name in the points rule, `scripts/seed-reference-data.js` and the frontend's Rewards page, which already expects `coaching_seminar_attended`;
+  - decide whether seminars attended before the fix get points. The fix alone only covers later ones.
 - Cutover change, after the frontend signs off on `stg-appv2.vistaq.co` against `stg-apiv2.vistaq.co`:
   - decide on and run the Supabase data migration;
   - point `api.vistaq.co` at the regional domain on Vercel;
