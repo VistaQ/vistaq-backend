@@ -7126,6 +7126,7 @@ components:
           format: uuid
           nullable: true
         result:
+          type: object
           nullable: true
           description: What the upload did, once the job is `completed`. Null before that.
           allOf:
