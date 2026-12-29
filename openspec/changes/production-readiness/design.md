@@ -81,7 +81,7 @@ A rollback on first create leaves the retained tables, bucket and user pool behi
   - The first deploy is `gh workflow run production.yml --ref feature/migrate-to-serverless`. A dispatch runs the copy of the file on that branch, and the file already exists on the default branch, so the dispatch is accepted.
   - Until the merge, dispatch production only from the feature branch: on `staging` and `main`, `production.yml` is still the Vercel deploy, which would release the old code to the live site.
   - The cutover change removes the feature branch from the policy.
-- **Old workflow.** Until the cutover, `main` keeps the old Vercel workflow, so a hotfix to the old production still deploys as before. The old Vercel and Supabase secrets stay until the cutover.
+- **Old workflow.** The backend is no longer deployed to Vercel (owner, 2026-12-30). What already runs there serves the live site until the cutover, and the old Vercel and Supabase secrets stay until then.
 
 ### D4. SES: one domain identity in Sydney, enabled per stage by a param
 

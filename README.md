@@ -234,12 +234,11 @@ Then turn on SES: set `emailFrom: VistaQ <no-reply@vistaq.co>` for `production` 
 The cutover is its own change, made once the frontend is approved on staging:
 
 1. Decide whether the old production data in Supabase has to move, and move it.
-2. Keep a branch with the old staging workflow, because the merge removes it and the demo site still uses the old staging API.
-3. Point the existing `api` DNS record at `ApiDomainTarget`. Change the record rather than deleting it, and keep the certificate's validation record.
-4. Check that the branch's last commit has no Vercel status, so `vercel.json` still stops Vercel from building it.
-5. Merge into `staging`, then `staging` into `main`, together with the frontend release.
-6. Remove `feature/migrate-to-serverless` from the `production` environment's allowed branches.
-7. Delete the old Vercel project, then `vercel.json`, and remove the Vercel and Supabase secrets.
+2. Point the existing `api` DNS record at `ApiDomainTarget`. Change the record rather than deleting it, and keep the certificate's validation record.
+3. Check that the branch's last commit has no Vercel status, so `vercel.json` still stops Vercel from building it.
+4. Merge into `staging`, then `staging` into `main`, together with the frontend release.
+5. Remove `feature/migrate-to-serverless` from the `production` environment's allowed branches.
+6. Once the demo site no longer uses the old staging API, delete the old Vercel project, then `vercel.json`, and remove the Vercel and Supabase secrets.
 
 ## Demo Data on a Stage
 

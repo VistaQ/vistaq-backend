@@ -211,7 +211,7 @@
 - Cutover change, after the frontend signs off on `stg-appv2.vistaq.co` against `stg-apiv2.vistaq.co`:
   - decide on and run the Supabase data migration;
   - point `api.vistaq.co` at the regional domain on Vercel;
-  - keep the old staging deploy: create `legacy/vercel-staging` from `staging`, because `demo-app` uses `stg-api.vistaq.co` and the merge removes its Vercel workflow;
+  - let the merge remove the old staging workflow: the backend is no longer deployed to Vercel (owner, 2026-12-30). `demo-app` keeps using what already runs behind `stg-api.vistaq.co`;
   - check that the branch's last commit has no Vercel status, so that `vercel.json` still stops the automatic builds;
   - merge PR 74 into `staging`, then `staging` into `main`, together with the frontend release. The first merge also opens the frontend's API types PR;
   - release the frontend;
