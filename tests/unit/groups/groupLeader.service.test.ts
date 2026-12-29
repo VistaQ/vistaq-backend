@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { Mock } from 'vitest';
 
+import { UserNotFoundError } from '@src/models/errors/auth.errors';
 import groupRepository from '@src/repositories/group.repository';
 import groupTrainerRepository from '@src/repositories/groupTrainer.repository';
 import groupService from '@src/services/group.service';
@@ -59,5 +60,18 @@ describe('GroupService leader membership', () => {
       ['a0', { role: 'agent' }],
       ['a1', { role: 'group_leader', group_id: 'g1' }],
     ]);
+  });
+
+  it('sets a new leader when the account of the old one was deleted', async () => {
+    (groupRepository.findById as Mock).mockResolvedValue({ id: 'g1', leader_id: 'deleted' });
+    (userService.getUserById as Mock).mockImplementation(async (id: string) => (id === 'a1' ? agent : null));
+    (userService.updateUser as Mock).mockImplementation(async ({ userId }: { userId: string }) => {
+      if (userId === 'deleted') throw new UserNotFoundError();
+    });
+
+    await groupService.updateGroup({ groupId: 'g1', data: { leader_id: 'a1' } });
+
+    expect(updates()).toEqual([['a1', { role: 'group_leader', group_id: 'g1' }]]);
+    expect(groupRepository.updateGroup).toHaveBeenCalledWith('g1', { leader_id: 'a1' });
   });
 });

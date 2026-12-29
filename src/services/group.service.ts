@@ -353,7 +353,11 @@ class GroupService {
           throw new InvalidLeaderError();
         }
 
-        if (existingGroup.leader_id) {
+        // Deleting a user leaves their id on the group they led.
+        if (
+          existingGroup.leader_id &&
+          (await userService.getUserById(existingGroup.leader_id))
+        ) {
           await userService.updateUser({
             userId: existingGroup.leader_id,
             callerRole: 'admin',
