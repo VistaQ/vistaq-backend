@@ -124,12 +124,14 @@ describe('authenticate middleware', () => {
       },
     );
 
-    it('rejects with 401 when the user lookup fails', async () => {
+    it('asks to try again with 503 when the user lookup fails, because a 401 signs people out', async () => {
       mockGetUserContext.mockRejectedValue(new Error('db down'));
 
       const next = await run(gatewayRequest({ sub: 'sub-1' }));
 
-      expect(rejectedWith(next).status).toBe(HttpStatusCodes.UNAUTHORIZED);
+      const error = rejectedWith(next);
+      expect(error.status).toBe(HttpStatusCodes.SERVICE_UNAVAILABLE);
+      expect(error.message).toBe('Something went wrong. Please try again.');
     });
   });
 

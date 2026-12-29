@@ -1,12 +1,10 @@
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
 import type { NextFunction, Request, Response } from 'express';
 
-import { ServiceError } from '@src/models/errors/layer.errors';
 import { RouteError } from '@src/models/errors/route.error';
 import authService from '@src/services/auth.service';
 import EnvVars from '@src/utils/env';
 import HttpStatusCodes from '@src/utils/HttpStatusCodes';
-import { logError } from '@src/utils/logger';
 
 /******************************************************************************
                             Auth Middleware
@@ -43,8 +41,12 @@ async function identityOf(req: Request): Promise<ITokenIdentity | null> {
   }
 
   verifier ??= createVerifier();
-  const payload = await verifier.verify(authHeader.slice(7));
-  return { subject: payload.sub, issuedAt: payload.iat };
+  try {
+    const payload = await verifier.verify(authHeader.slice(7));
+    return { subject: payload.sub, issuedAt: payload.iat };
+  } catch {
+    return null;
+  }
 }
 
 export async function authenticate(
@@ -67,7 +69,9 @@ export async function authenticate(
 
     // The gateway authorizer cannot see revocation, so logout stamps the user and tokens issued before it die here.
     if (user.signed_out_at) {
-      const signedOutSeconds = Math.floor(Date.parse(user.signed_out_at) / 1000);
+      const signedOutSeconds = Math.floor(
+        Date.parse(user.signed_out_at) / 1000,
+      );
       if (!(identity.issuedAt > signedOutSeconds)) {
         next(new RouteError(HttpStatusCodes.UNAUTHORIZED, 'Unauthorized'));
         return;
@@ -92,12 +96,13 @@ export async function authenticate(
 
     next();
   } catch (error) {
-    // A bad token also lands here, but only a failed user lookup is our fault.
-    if (error instanceof ServiceError) {
-      logError('user_lookup_failed', error, {
-        requestId: req.apiGateway?.context?.awsRequestId,
-      });
-    }
-    next(new RouteError(HttpStatusCodes.UNAUTHORIZED, 'Unauthorized'));
+    // Not a 401: the app signs people out on one. It shows this message as is.
+    next(
+      new RouteError(
+        HttpStatusCodes.SERVICE_UNAVAILABLE,
+        'Something went wrong. Please try again.',
+        error,
+      ),
+    );
   }
 }

@@ -337,15 +337,18 @@ describe('the error log of the API', () => {
     expect(logs()).toEqual([]);
   });
 
-  it('logs a failed user lookup, which the caller only sees as 401', async () => {
+  it('answers a failed user lookup with 503 and its id, and logs the cause once', async () => {
     ddb.on(GetCommand).rejects(new Error('Table is gone'));
     ddb.on(GetCommand, { TableName: `${PREFIX}Users` }).rejects(new Error('Table is gone'));
 
-    expect((await call('GET', '/api/auth/me')).statusCode).toBe(401);
+    const answer = await call('GET', '/api/auth/me');
 
+    expect(answer).toMatchObject({ statusCode: 503, body: '{"message":"Something went wrong. Please try again."}' });
+    expect(answer.headers['x-correlation-id']).toBe(REQUEST_ID);
     expect(logs()).toEqual([
-      expect.objectContaining({ event: 'user_lookup_failed', correlationId: REQUEST_ID, requestId: 'invocation-1' }),
+      expect.objectContaining({ event: 'request_failed', correlationId: REQUEST_ID, requestId: 'invocation-1', path: '/api/auth/me', status: 503 }),
     ]);
+    expect(logs()[0].error.at(-1)).toContain('Table is gone');
   });
 
   it('logs an activity that has no points set', async () => {

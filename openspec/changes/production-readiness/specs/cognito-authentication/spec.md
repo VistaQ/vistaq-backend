@@ -17,6 +17,13 @@ On a stage that has an email sender configured, the sign-in code email SHALL be 
 - **WHEN** a user requests a sign-in code on dev
 - **THEN** the email comes from Cognito's default sender
 
+### Requirement: A failed user lookup does not end a sign-in
+The system SHALL refuse a request with 503 when it cannot read the caller's user record, and SHALL NOT answer 401, because the app signs people out on a 401.
+
+#### Scenario: Database problem during a session
+- **WHEN** a request has a valid token and reading the user record fails
+- **THEN** the request is refused with 503, a message that asks the user to try again and no internal detail, and the same token works once the database answers again
+
 ## MODIFIED Requirements
 
 ### Requirement: Gateway-level authorization
