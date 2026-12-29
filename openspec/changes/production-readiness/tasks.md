@@ -221,6 +221,12 @@
   - give the marking its own correlation id, because no API request is behind it;
   - the deploy role and the functions' permissions boundary need rights for the timers;
   - afterwards, remove the marking from the frontend's `pages/Coaching.tsx`, then the API route. Until then both must stay, or no-shows remain pending.
+- Sign-in code email, wanted by the owner on 2026-12-30, not started: give the email with the sign-in code a proper VistaQ template instead of one plain line. To do it:
+  - look at a received email first. `serverless.yml` already sets `EmailAuthenticationSubject` and `EmailAuthenticationMessage`, but Cognito does not report them on the staging pool, so they may not be in use;
+  - if they are, put the template in `EmailAuthenticationMessage`: at most 20,000 characters, with `{####}` where the code goes. AWS does not say whether it accepts HTML there, so try it on dev;
+  - if they are not, or HTML is refused, use Cognito's custom email sender trigger, which AWS documents for sign-in codes. Our own function then sends every email of the pool through SES. It needs a KMS key to read the code, and rights in the deploy role and the permissions boundary. The code must never be logged;
+  - say in the email that the code works for 15 minutes, and what to do if the reader did not ask for it;
+  - get the wording, the language and the logo from the owner, and check the result in Gmail and Outlook, on a phone and on a computer.
 - Cutover change, after the frontend signs off on `stg-appv2.vistaq.co` against `stg-apiv2.vistaq.co`:
   - decide on and run the Supabase data migration;
   - point `api.vistaq.co` at the regional domain on Vercel;
