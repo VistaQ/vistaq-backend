@@ -221,6 +221,7 @@ describe('serverless.yml gateway routes', () => {
         'POST /api/auth/login',
         'POST /api/auth/login/verify',
         'ANY /api/public/{proxy+}',
+        'GET /api/events/{eventId}/public',
         'ANY /api/internal/{proxy+}',
         'POST /api/reports/ingest',
         'POST /api/reports/jobs/{reference}/complete',

@@ -170,6 +170,9 @@ functions:
           method: ANY
           path: /api/public/{proxy+}
       - httpApi:
+          method: GET
+          path: /api/events/{eventId}/public
+      - httpApi:
           method: ANY
           path: /api/internal/{proxy+}
       # The ETL calls these two with ETL_API_KEY, which the authorizer rejects.

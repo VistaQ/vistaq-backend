@@ -20,7 +20,7 @@ On a stage that has an email sender configured, the sign-in code email SHALL be 
 ## MODIFIED Requirements
 
 ### Requirement: Gateway-level authorization
-The system SHALL reject requests to protected routes that lack a valid Cognito access token before they reach application code, and SHALL leave the health check, `/openapi.yaml`, `/api/auth/register`, `/api/auth/login`, `/api/auth/login/verify` and `/api/public/*` public. The routes that authenticate in the application with an API key SHALL also bypass the gateway authorizer: `/api/internal/*`, `POST /api/reports/ingest` and `POST /api/reports/jobs/{reference}/complete`.
+The system SHALL reject requests to protected routes that lack a valid Cognito access token before they reach application code, and SHALL leave the health check, `/openapi.yaml`, `/api/auth/register`, `/api/auth/login`, `/api/auth/login/verify`, `/api/public/*` and `GET /api/events/{eventId}/public` public. The routes the application checks with an API key SHALL also bypass the gateway authorizer: `/api/internal/*`, `POST /api/reports/ingest` and `POST /api/reports/jobs/{reference}/complete`.
 
 #### Scenario: Missing token
 - **WHEN** a client calls a protected route without a token
@@ -29,6 +29,10 @@ The system SHALL reject requests to protected routes that lack a valid Cognito a
 #### Scenario: Public route
 - **WHEN** a client calls `POST /api/auth/login` without a token
 - **THEN** the request reaches the function
+
+#### Scenario: Public event link
+- **WHEN** a visitor opens `GET /api/events/{eventId}/public` without a token
+- **THEN** the application answers with the event if it is public, and with 404 if it is private, cancelled or unknown
 
 #### Scenario: Internal route
 - **WHEN** a caller invokes an `/api/internal/*` route with a valid API key and no Cognito token
