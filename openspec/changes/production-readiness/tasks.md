@@ -159,7 +159,7 @@
   (done 2026-12-28, after `describe-certificate` showed the 1.5 certificate `ISSUED` for `api.vistaq.co`; the params are asserted in `serverless.config.test.ts`. The owner-run production package has the domain and mapping, `Retain` on the tables and bucket, a deletion-protected pool and `COGNITO_DEFAULT`.)
 - [ ] 7.2 Once the frontend has moved to the new API and works against staging, and after the owner confirms, dispatch the first production deploy with `gh workflow run production.yml --ref feature/migrate-to-serverless`. Verify that the run succeeds and `vistaq-production` is `CREATE_COMPLETE`. Then set `HttpApiId` on the `vistaq-deploy-production` stack, as `infra/README.md` describes.
 - [ ] 7.3 Load production:
-  - run `TABLE_PREFIX=prod_vistaq_ npm run seed:reference`;
+  - run `TABLE_PREFIX=prod_vistaq_ AWS_REGION=ap-southeast-5 npm run seed:reference`;
   - the owner runs `! TABLE_PREFIX=prod_vistaq_ COGNITO_USER_POOL_ID=<prod pool> node scripts/create-admin.js <email> "<name>"`.
 
   Verify that the point activity types and point configs exist in the `prod_vistaq_` tables.
@@ -181,6 +181,8 @@
   - the cutover checklist, which is left to the next change.
 
   Verify that every command in it is the one used in 7.1–7.5.
+
+  (written 2026-12-29, and left open until 7.2–7.5 have run its commands on production. The health, `--resolve`, preflight and stack output commands were tried against staging.)
 
 ## Workflow follow-up
 
