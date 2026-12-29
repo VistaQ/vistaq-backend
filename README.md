@@ -85,12 +85,13 @@ Pushing to `staging` deploys the staging stage through `.github/workflows/stagin
 
 ## Logs
 
-Each stage keeps two logs in CloudWatch for 30 days:
+Each stage keeps three logs in CloudWatch for 30 days:
 
 - **Request log**, `/aws/http-api/vistaq-<stage>`: time, method, path, status and duration of every API call, including those the gateway refuses.
+- **Stream log**, in the groups of `awardPoints`, `statsStream` and `statsRecompute`: one line for every change to a prospect or to coaching attendance, with the table, the record's id, the names of the changed fields, and the activity and points it earned.
 - **Error log**, in the functions' own groups `/aws/lambda/vistaq-<stage>-<function>`: the cause of each server error, failed stream record and skipped award.
 
-Every line has a `correlationId`. The API sends the same id back in the `x-correlation-id` header, and the points and figures that follow from a request carry it too. When the gateway refuses a request, for example with a 401, the same id is in the `apigw-requestid` header instead. To find everything about one request, search both groups for it in CloudWatch Logs Insights:
+Every line about a request has its `correlationId`. The API sends the same id back in the `x-correlation-id` header, and the points and figures that follow from a request carry it too. When the gateway refuses a request, for example with a 401, the same id is in the `apigw-requestid` header instead. To find everything about one request, select all of the stage's groups in CloudWatch Logs Insights and search for it:
 
 ```
 fields @timestamp, @log, @message
@@ -98,13 +99,24 @@ fields @timestamp, @log, @message
 | sort @timestamp asc
 ```
 
-To watch the request log (a line takes up to a minute to arrive):
+The `event` of a stream log line says what happened:
+
+| `event` | Meaning |
+|---|---|
+| `points_awarded` | The change earned points. Deleting a prospect takes its points back, so `points` is negative. |
+| `no_points_awarded` | The change earned nothing, and `reason` says why. |
+| `figures_queued` | The change is waiting for the agent's figures to be recounted. |
+| `figures_updated` | The agent's figures were recounted. One line can cover several changes, so it lists their ids. |
+
+To watch the request log (a line takes up to a minute to arrive), the points, or only what went wrong with them:
 
 ```bash
 aws logs tail /aws/http-api/vistaq-staging --region ap-southeast-5 --follow
+aws logs tail /aws/lambda/vistaq-staging-awardPoints --region ap-southeast-5 --follow --filter-pattern '{ $.level = "*" }'
+aws logs tail /aws/lambda/vistaq-staging-awardPoints --region ap-southeast-5 --follow --filter-pattern '{ $.level = "error" || $.level = "warn" }'
 ```
 
-Emails, phone numbers, sign-in codes and tokens stay out of both logs. `.claude/rules/logging.md` has the rules for new log lines.
+A deleted record has no `correlationId`, so search for its `recordId`. Emails, phone numbers, sign-in codes and tokens stay out of all three logs, and the stream log never shows a field's value. `.claude/rules/logging.md` has the rules for new log lines.
 
 ## Sign-in Email (SES)
 

@@ -4,10 +4,10 @@ import type {
   DynamoDBStreamEvent,
 } from 'aws-lambda';
 
-import { changeOf } from '@src/handlers/stream';
+import { changeOf, describeChange } from '@src/handlers/stream';
 import activityStatsService from '@src/services/activityStats.service';
 import { correlationIdOf } from '@src/utils/correlation';
-import { logError } from '@src/utils/logger';
+import { logError, logInfo } from '@src/utils/logger';
 
 export async function handler(
   event: DynamoDBStreamEvent,
@@ -20,13 +20,22 @@ export async function handler(
         change: changeOf(record),
       })),
     );
+    for (const record of event.Records) {
+      const change = changeOf(record);
+      logInfo('figures_queued', {
+        correlationId: correlationIdOf(change),
+        ...describeChange(record, change),
+      });
+    }
     return { batchItemFailures: [] };
   } catch (error) {
     const changes = event.Records.map(changeOf);
     logError('stream_batch_failed', error, {
       requestId: context?.awsRequestId,
       consumer: 'statsStream',
-      correlationIds: changes.flatMap((change) => correlationIdOf(change) ?? []),
+      correlationIds: changes.flatMap(
+        (change) => correlationIdOf(change) ?? [],
+      ),
       recordIds: changes.map((change) =>
         String((change.newImage ?? change.oldImage)?.id),
       ),

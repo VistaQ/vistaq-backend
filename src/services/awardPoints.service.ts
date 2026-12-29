@@ -19,6 +19,13 @@ interface IPendingAward {
   hours?: number;
 }
 
+export interface IAwardOutcome {
+  activity?: string;
+  points: number;
+  /** Set only when the change earned nothing. */
+  reason?: string;
+}
+
 const COACHING_TYPE_ACTIVITY: Record<string, string> = {
   individual_coaching: 'coaching_individual_attended',
   group_coaching: 'coaching_group_attended',
@@ -82,19 +89,25 @@ export function sessionHours(
                             AwardPointsService
 ******************************************************************************/
 
+const nothing = (reason: string, activity?: string): IAwardOutcome => ({
+  activity,
+  points: 0,
+  reason,
+});
+
 class AwardPointsService {
-  async handleProspectChange(change: IStreamChange): Promise<void> {
+  async handleProspectChange(change: IStreamChange): Promise<IAwardOutcome> {
     try {
       const activity = detectProspectActivity(change);
-      if (!activity) return;
+      if (!activity) return nothing('no activity');
 
       const row =
         (change.eventName === 'REMOVE' ? change.oldImage : change.newImage) ??
         {};
       if (typeof row.agent_id !== 'string' || typeof row.id !== 'string')
-        return;
+        return nothing('incomplete record', activity);
 
-      await this.award({
+      return await this.award({
         activity,
         userId: row.agent_id,
         subjectId: row.id,
@@ -109,35 +122,36 @@ class AwardPointsService {
     }
   }
 
-  async handleAttendanceChange(change: IStreamChange): Promise<void> {
+  async handleAttendanceChange(change: IStreamChange): Promise<IAwardOutcome> {
     try {
-      if (!isAttendanceJoin(change)) return;
+      if (!isAttendanceJoin(change)) return nothing('no activity');
       const row = change.newImage ?? {};
       if (
         typeof row.agent_id !== 'string' ||
         typeof row.id !== 'string' ||
         typeof row.session_id !== 'string'
       ) {
-        return;
+        return nothing('incomplete record');
       }
 
       const session = await coachingSessionRepository.findById(row.session_id);
-      if (!session) return;
+      if (!session) return nothing('session not found');
       const activity = COACHING_TYPE_ACTIVITY[session.coaching_type];
       const hours = sessionHours(session.start_date, session.end_date);
       if (!activity || hours === null) {
+        const reason = activity ? 'invalid duration' : 'unknown coaching type';
         logWarning('coaching_points_skipped', {
-          reason: activity ? 'invalid duration' : 'unknown coaching type',
+          reason,
           coachingType: session.coaching_type,
           sessionId: session.id,
           recordId: row.id,
         });
-        return;
+        return nothing(reason, activity);
       }
 
       // The attendance row is the subject, so each attendee of a session gets
       // their own award.
-      await this.award({
+      return await this.award({
         activity,
         userId: row.agent_id,
         subjectId: row.id,
@@ -152,41 +166,45 @@ class AwardPointsService {
     }
   }
 
-  private async award(pending: IPendingAward): Promise<void> {
+  private async award(pending: IPendingAward): Promise<IAwardOutcome> {
     try {
+      const { activity } = pending;
       const [activityType, config] = await Promise.all([
-        pointActivityTypeRepository.findByName(pending.activity),
-        pointConfigRepository.findByActivity(pending.activity),
+        pointActivityTypeRepository.findByName(activity),
+        pointConfigRepository.findByActivity(activity),
       ]);
       if (!activityType || !config) {
         logError('points_not_configured', undefined, {
-          activity: pending.activity,
+          activity,
           recordId: pending.subjectId,
         });
-        return;
+        return nothing('no points set', activity);
       }
 
       let points = config.points * (pending.hours ?? 1);
-      if (pending.activity === 'prospect_deleted') {
+      if (activity === 'prospect_deleted') {
         const guards = await pointTransactionRepository.findGuards(
           pending.subjectId,
         );
         const awarded = guards
           .filter((guard) => guard.subject_type === 'prospect')
           .reduce((sum, guard) => sum + guard.points, 0);
-        if (awarded <= 0) return;
+        if (awarded <= 0) return nothing('no points to take back', activity);
         points = -awarded;
       }
 
-      await pointTransactionRepository.awardOnce({
+      const isFirstAward = await pointTransactionRepository.awardOnce({
         user_id: pending.userId,
-        activity: pending.activity,
+        activity,
         category: config.category as PointCategory,
         points,
         subject_type: activityType.subject_type,
         subject_id: pending.subjectId,
         subject_label: pending.subjectLabel,
       });
+      return isFirstAward
+        ? { activity, points }
+        : nothing('already awarded', activity);
     } catch (error) {
       return handleServiceError('AwardPointsService.award', error);
     }

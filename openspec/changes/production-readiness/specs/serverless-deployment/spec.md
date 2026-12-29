@@ -97,3 +97,18 @@ Every stage SHALL log each API request with its time, method, path, status and d
 #### Scenario: Refused by the gateway
 - **WHEN** the gateway refuses a request before it reaches the application
 - **THEN** the request log still has a line for it
+
+### Requirement: Every change leaves a line in the stream log
+Every stage SHALL log one line for each prospect and attendance change that reaches the points and figures functions, whether or not it earns anything. The line SHALL name the changed fields and SHALL NOT contain their values.
+
+#### Scenario: A change earns points
+- **WHEN** a prospect or attendance change is processed for points
+- **THEN** one line has its table, change type, record id, the names of its changed fields, and the activity and points
+
+#### Scenario: A change earns nothing
+- **WHEN** a processed change matches no activity, was already awarded, or has no points set
+- **THEN** its line shows 0 points and the reason
+
+#### Scenario: Figures updated
+- **WHEN** an agent's figures are recounted after a prospect change
+- **THEN** a line names the agent, the prospects and the correlation ids of the requests behind them

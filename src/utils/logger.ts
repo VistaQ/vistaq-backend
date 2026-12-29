@@ -42,7 +42,8 @@ function describe(error: unknown): { chain: string[]; stack: string[] } {
       break;
     }
     // A JSON error quotes the text it failed on, which can be a request body.
-    const message = current instanceof SyntaxError ? '' : redact(current.message);
+    const message =
+      current instanceof SyntaxError ? '' : redact(current.message);
     chain.push(`${current.name}: ${message.slice(0, MAX_MESSAGE_LENGTH)}`);
   }
   const frames =
@@ -56,7 +57,7 @@ function describe(error: unknown): { chain: string[]; stack: string[] } {
 }
 
 function write(
-  level: 'error' | 'warn',
+  level: 'error' | 'warn' | 'info',
   event: string,
   fields: Record<string, LogValue>,
   extra: object = {},
@@ -89,4 +90,11 @@ export function logWarning(
   fields: Record<string, LogValue> = {},
 ): void {
   write('warn', event, fields);
+}
+
+export function logInfo(
+  event: string,
+  fields: Record<string, LogValue> = {},
+): void {
+  write('info', event, fields);
 }

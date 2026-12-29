@@ -8,7 +8,7 @@ import type {
 import activityStatsService, {
   type IRecomputeMessage,
 } from '@src/services/activityStats.service';
-import { logError } from '@src/utils/logger';
+import { logError, logInfo } from '@src/utils/logger';
 
 // Messages are grouped by agent so each agent recomputes once per batch. When
 // an agent fails, all of its messages are reported so the FIFO group keeps its
@@ -48,6 +48,11 @@ export async function handler(
     Array.from(byAgent.entries()).map(async ([agentId, entry]) => {
       try {
         await activityStatsService.recompute(agentId, entry.prospectIds);
+        logInfo('figures_updated', {
+          correlationIds: entry.correlationIds,
+          agentId,
+          recordIds: entry.prospectIds,
+        });
       } catch (error) {
         logError('recompute_failed', error, {
           requestId: context?.awsRequestId,

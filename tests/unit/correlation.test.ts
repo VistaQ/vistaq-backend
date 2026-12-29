@@ -127,6 +127,7 @@ describe('one correlation id from the request to its points and figures', () => 
     await statsRecompute({ Records: [{ messageId: 'm1', body }] } as SQSEvent, lambda);
 
     expect(logs()).toEqual([
+      expect.objectContaining({ event: 'figures_queued', correlationId: REQUEST_ID }),
       expect.objectContaining({
         event: 'recompute_failed',
         correlationIds: [REQUEST_ID],
@@ -186,6 +187,89 @@ describe('one correlation id from the request to its points and figures', () => 
   });
 });
 
+describe('the line each stream event leaves', () => {
+  const before = {
+    id: 'p1',
+    agent_id: 'a1',
+    prospect_name: 'John Roe',
+    prospect_phone: '0198765432',
+    appointment_status: 'scheduled',
+    products_sold: [{ name: 'Plan', amount: 1 }],
+    updated_at: '2026-12-29T01:00:00.000Z',
+    correlation_id: 'an-earlier-request',
+  };
+  const after = {
+    ...before,
+    prospect_phone: phone,
+    appointment_status: 'done',
+    appointment_location: 'Jalan Rahsia 5',
+    updated_at: '2026-12-30T01:00:00.000Z',
+    correlation_id: REQUEST_ID,
+  };
+  const about = { correlationId: REQUEST_ID, table: 'Prospects', change: 'MODIFY', recordId: 'p1' };
+  const changedFields = ['appointment_location', 'appointment_status', 'prospect_phone'];
+  const changed = { Records: [record('Prospects', 'MODIFY', { before, after })] };
+
+  beforeEach(() => {
+    ddb.on(GetCommand, { TableName: `${PREFIX}PointActivityTypes` }).resolves({ Item: { name: 'any', subject_type: 'prospect' } });
+    ddb.on(GetCommand, { TableName: `${PREFIX}PointConfigs` }).resolves({ Item: { points: 30, category: 'sales' } });
+    ddb.on(TransactWriteCommand).resolves({});
+    ddb.on(QueryCommand).resolves({ Items: [] });
+  });
+
+  it('shows the points a change earned and which fields changed, but never their values', async () => {
+    await awardPoints(changed);
+
+    expect(logs()).toEqual([
+      { level: 'info', event: 'points_awarded', ...about, changedFields, activity: 'sales_meeting', points: 30 },
+    ]);
+  });
+
+  it('says so when a change earns nothing', async () => {
+    await awardPoints({ Records: [record('Prospects', 'MODIFY', { before, after: { ...before, prospect_name: name, correlation_id: REQUEST_ID } })] });
+
+    expect(logs()).toEqual([
+      { level: 'info', event: 'no_points_awarded', ...about, changedFields: ['prospect_name'], points: 0, reason: 'no activity' },
+    ]);
+  });
+
+  it('does not count points twice when the same event comes again', async () => {
+    ddb.on(TransactWriteCommand).rejects(
+      Object.assign(new Error('Transaction cancelled'), {
+        name: 'TransactionCanceledException',
+        CancellationReasons: [{ Code: 'ConditionalCheckFailed' }],
+      }),
+    );
+
+    await awardPoints(changed);
+
+    expect(logs()).toEqual([
+      { level: 'info', event: 'no_points_awarded', ...about, changedFields, activity: 'sales_meeting', points: 0, reason: 'already awarded' },
+    ]);
+  });
+
+  it('shows the points a deleted prospect takes back, without blaming the last save', async () => {
+    ddb.on(QueryCommand).resolves({ Items: [{ subject_id: 'p1', subject_type: 'prospect', points: 40 }] });
+
+    await awardPoints({ Records: [record('Prospects', 'REMOVE', { before })] });
+
+    expect(logs()).toEqual([
+      { level: 'info', event: 'points_awarded', table: 'Prospects', change: 'REMOVE', recordId: 'p1', activity: 'prospect_deleted', points: -40 },
+    ]);
+  });
+
+  it('follows the same change to the figures', async () => {
+    await statsStream(changed);
+    const body = sqs.commandCalls(SendMessageBatchCommand)[0].args[0].input.Entries![0].MessageBody!;
+    await statsRecompute({ Records: [{ messageId: 'm1', body }] } as SQSEvent);
+
+    expect(logs()).toEqual([
+      { level: 'info', event: 'figures_queued', ...about, changedFields },
+      { level: 'info', event: 'figures_updated', correlationIds: [REQUEST_ID], agentId: 'a1', recordIds: ['p1'] },
+    ]);
+  });
+});
+
 describe('the error log of the API', () => {
   it('logs a server error once, with its cause but without the query or the body', async () => {
     ddb.on(PutCommand).rejects(new Error(`Write refused for ${email}, ${phone}`));
@@ -232,6 +316,7 @@ describe('the error log of the API', () => {
 
     expect(logs()).toEqual([
       expect.objectContaining({ event: 'points_not_configured', activity: 'prospect_created', recordId: 'p1', correlationId: REQUEST_ID }),
+      expect.objectContaining({ event: 'no_points_awarded', activity: 'prospect_created', points: 0, reason: 'no points set' }),
     ]);
   });
 
@@ -246,6 +331,7 @@ describe('the error log of the API', () => {
 
     expect(logs()).toEqual([
       expect.objectContaining({ level: 'warn', event: 'coaching_points_skipped', reason: 'unknown coaching type', coachingType: 'seminar', correlationId: REQUEST_ID }),
+      expect.objectContaining({ level: 'info', event: 'no_points_awarded', table: 'CoachingAttendance', recordId: 'att1', reason: 'unknown coaching type' }),
     ]);
   });
 });

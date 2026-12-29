@@ -5,10 +5,23 @@ import type {
   DynamoDBStreamEvent,
 } from 'aws-lambda';
 
-import { changeOf, tableOf } from '@src/handlers/stream';
-import awardPointsService from '@src/services/awardPoints.service';
+import { changeOf, describeChange } from '@src/handlers/stream';
+import awardPointsService, {
+  type IAwardOutcome,
+} from '@src/services/awardPoints.service';
+import type { IStreamChange } from '@src/types/stream.types';
 import { correlationIdOf, runWithCorrelationId } from '@src/utils/correlation';
-import { logError } from '@src/utils/logger';
+import { logError, logInfo } from '@src/utils/logger';
+
+async function award(
+  table: string | undefined,
+  change: IStreamChange,
+): Promise<IAwardOutcome | undefined> {
+  if (table === 'Prospects')
+    return awardPointsService.handleProspectChange(change);
+  if (table === 'CoachingAttendance')
+    return awardPointsService.handleAttendanceChange(change);
+}
 
 // Records run in shard order and the first failure stops the batch: Lambda
 // retries from that record (ReportBatchItemFailures), and the award guards make
@@ -19,25 +32,24 @@ export async function handler(
 ): Promise<DynamoDBBatchResponse> {
   const batchItemFailures: DynamoDBBatchItemFailure[] = [];
   for (const record of event.Records) {
-    const table = tableOf(record);
     const change = changeOf(record);
+    const about = describeChange(record, change);
     const correlationId = correlationIdOf(change);
     try {
       await runWithCorrelationId(correlationId, async () => {
-        if (table === 'Prospects') {
-          await awardPointsService.handleProspectChange(change);
-        } else if (table === 'CoachingAttendance') {
-          await awardPointsService.handleAttendanceChange(change);
-        }
+        const outcome = await award(about.table, change);
+        if (!outcome) return;
+        logInfo(outcome.reason ? 'no_points_awarded' : 'points_awarded', {
+          ...about,
+          ...outcome,
+        });
       });
     } catch (error) {
       logError('stream_record_failed', error, {
         correlationId,
         requestId: context?.awsRequestId,
         consumer: 'awardPoints',
-        table: table ?? undefined,
-        change: change.eventName,
-        recordId: String((change.newImage ?? change.oldImage)?.id),
+        ...about,
         eventId: record.eventID,
       });
       batchItemFailures.push({

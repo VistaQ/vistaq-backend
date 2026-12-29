@@ -200,6 +200,9 @@
 
   (done 2026-12-30: 16 of 16 test calls were logged, 16 to 49 seconds after they were made. No server error happened, so the error log has not been seen on staging yet.)
 - [ ] 8.3 Update the `vistaq-deploy-production` stack from the template before the first production deploy (7.2).
+- [ ] 8.4 Log one line for each prospect and attendance change in the points and figures functions, with the names of the changed fields and the points earned. Verify:
+  - with unit tests, that no value of a field is logged;
+  - after the next staging deploy, that a temporary prospect's lines share the correlation id of its request.
 
 ## Workflow follow-up
 

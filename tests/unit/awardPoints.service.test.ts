@@ -348,8 +348,9 @@ describe('AwardPointsService', () => {
     it('awards nothing when the prospect has no guards', async () => {
       mockFindGuards.mockResolvedValue([]);
 
-      await awardPointsService.handleProspectChange(removal);
+      const outcome = await awardPointsService.handleProspectChange(removal);
 
+      expect(outcome).toEqual({ activity: 'prospect_deleted', points: 0, reason: 'no points to take back' });
       expect(mockAwardOnce).not.toHaveBeenCalled();
     });
   });
@@ -455,8 +456,9 @@ describe('AwardPointsService', () => {
     it('awards nothing when the session is missing', async () => {
       mockFindSession.mockResolvedValue(null);
 
-      await awardPointsService.handleAttendanceChange(join);
+      const outcome = await awardPointsService.handleAttendanceChange(join);
 
+      expect(outcome).toEqual({ points: 0, reason: 'session not found' });
       expect(mockAwardOnce).not.toHaveBeenCalled();
     });
 
