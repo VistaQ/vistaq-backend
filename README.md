@@ -98,7 +98,7 @@ fields @timestamp, @log, @message
 | sort @timestamp asc
 ```
 
-To watch a log as it is written:
+To watch the request log (a line takes up to a minute to arrive):
 
 ```bash
 aws logs tail /aws/http-api/vistaq-staging --region ap-southeast-5 --follow
