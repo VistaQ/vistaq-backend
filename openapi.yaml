@@ -2021,8 +2021,8 @@ paths:
         both fields. For `trainer` users, all supplied `groupIds` must belong to
         groups that the trainer manages via the `group_trainers` junction table;
         any unmanaged group IDs result in a 400. If `visibility` is not supplied,
-        it defaults to `public` for `agent` and `group_leader` roles, and
-        `private` for all other roles.
+        it defaults to `public` for the `agent` role and `private` for all other
+        roles, including `group_leader`.
       security:
         - bearerAuth: []
       requestBody:
@@ -2091,8 +2091,8 @@ paths:
                   type: string
                   enum: [public, private]
                   description: >
-                    Visibility of the event. Optional. Defaults to `public` for `agent`
-                    and `group_leader` roles, `private` for all other roles.
+                    Visibility of the event. Optional. Defaults to `public` for the
+                    `agent` role and `private` for all other roles.
                   example: public
                 groupIds:
                   type: array
@@ -2382,9 +2382,8 @@ paths:
                   type: string
                   enum: [public, private]
                   description: >
-                    Updated visibility of the event. Optional. Defaults to `public`
-                    for `agent` and `group_leader` roles, `private` for all other
-                    roles when not supplied on creation.
+                    Updated visibility of the event. Optional. The current visibility
+                    is kept when not supplied.
                   example: public
                 groupIds:
                   type: array
@@ -5944,7 +5943,7 @@ components:
         visibility:
           type: string
           enum: [public, private]
-          description: Visibility of the event. Defaults to `public` for `agent` and `group_leader` roles, `private` for all other roles.
+          description: Visibility of the event. Defaults on creation to `public` for the `agent` role and `private` for all other roles.
           example: private
         groupIds:
           type: array

@@ -366,7 +366,7 @@ export interface paths {
     put?: never;
     /**
      * Create an event
-     * @description Creates an event. The caller must supply a valid Bearer token belonging to a user with the `admin`, `master_trainer`, `trainer`, `group_leader`, or `agent` role. At least one of `groupIds` or `agentIds` must be provided for non-`agent` roles — `agent` users are automatically assigned to their own event and may omit both fields. For `trainer` users, all supplied `groupIds` must belong to groups that the trainer manages via the `group_trainers` junction table; any unmanaged group IDs result in a 400. If `visibility` is not supplied, it defaults to `public` for `agent` and `group_leader` roles, and `private` for all other roles.
+     * @description Creates an event. The caller must supply a valid Bearer token belonging to a user with the `admin`, `master_trainer`, `trainer`, `group_leader`, or `agent` role. At least one of `groupIds` or `agentIds` must be provided for non-`agent` roles — `agent` users are automatically assigned to their own event and may omit both fields. For `trainer` users, all supplied `groupIds` must belong to groups that the trainer manages via the `group_trainers` junction table; any unmanaged group IDs result in a 400. If `visibility` is not supplied, it defaults to `public` for the `agent` role and `private` for all other roles, including `group_leader`.
      */
     post: operations['createEvent'];
     delete?: never;
@@ -1546,7 +1546,7 @@ export interface components {
        */
       updated_at: string;
       /**
-       * @description Visibility of the event. Defaults to `public` for `agent` and `group_leader` roles, `private` for all other roles.
+       * @description Visibility of the event. Defaults on creation to `public` for the `agent` role and `private` for all other roles.
        * @example private
        * @enum {string}
        */
@@ -4400,7 +4400,7 @@ export interface operations {
            */
           description: string;
           /**
-           * @description Visibility of the event. Optional. Defaults to `public` for `agent` and `group_leader` roles, `private` for all other roles.
+           * @description Visibility of the event. Optional. Defaults to `public` for the `agent` role and `private` for all other roles.
            * @example public
            * @enum {string}
            */
@@ -4608,7 +4608,7 @@ export interface operations {
            */
           description?: string;
           /**
-           * @description Updated visibility of the event. Optional. Defaults to `public` for `agent` and `group_leader` roles, `private` for all other roles when not supplied on creation.
+           * @description Updated visibility of the event. Optional. The current visibility is kept when not supplied.
            * @example public
            * @enum {string}
            */
