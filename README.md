@@ -112,6 +112,112 @@ The identity is in **ap-southeast-2 (Sydney)**, not in the stages' region. For a
 
 `infra/README.md` has the commands that check the identity and policy, and how to change the policy.
 
+## Production
+
+The `production` stage runs the same `serverless.yml` as staging, with its own params:
+
+- **Tables** start with `prod_vistaq_`. The tables and the reports bucket stay if the stack is deleted, and the user pool has deletion protection.
+- **Frontend:** only `https://app.vistaq.co` may call the API.
+- **Domain:** `api.vistaq.co`. The stack creates it, but public DNS points at the old API on Vercel until the cutover.
+- **Limits:** `lambdaBoundary` caps what the functions may do. `infra/README.md` explains the deploy role and this cap.
+
+### Deploying it
+
+`.github/workflows/production.yml` runs lint, type-check and the unit tests, then deploys. It uses the `production` GitHub environment, which has its own `AWS_DEPLOY_ROLE_ARN`.
+
+- **After the cutover**, a push to `main` deploys production.
+- **Until the cutover**, start it by hand, and only from `feature/migrate-to-serverless`:
+
+  ```bash
+  gh workflow run production.yml --ref feature/migrate-to-serverless
+  ```
+
+  Never start it from `staging` or `main` before then. Their copy of the workflow still deploys the old code to the live site on Vercel.
+
+Never run `npx sls remove --stage production`.
+
+### The first deploy
+
+The first deploy has to succeed in one attempt. If it fails, the rollback leaves the tables, reports bucket and user pool behind, and the next try stops because the tables already exist. So take it in this order:
+
+1. Check that the certificate for `api.vistaq.co` is issued. This prints `ISSUED`:
+
+   ```bash
+   aws acm describe-certificate --region ap-southeast-5 \
+     --certificate-arn <apiCertificateArn in serverless.yml> --query Certificate.Status --output text
+   ```
+
+2. Check that the `vistaq-deploy-production` stack exists, and that the `/vistaq/production/etl-api-key` parameter is set.
+3. Build the template with `npx sls package --stage production`. In `.serverless/cloudformation-template-update-stack.json`, check the domain, `Retain` on the tables and bucket, and `COGNITO_DEFAULT` as the email sender.
+4. Leave `emailFrom` unset, so the first deploy does not depend on SES.
+5. Start the workflow as above.
+6. Set `HttpApiId` on the `vistaq-deploy-production` stack, with the command in `infra/README.md`. Until then, the deploy role can also change the other HTTP APIs in the region.
+
+If the first deploy does fail, delete what is left by hand before trying again: the tables, the reports bucket, the user pool (turn off its deletion protection first) and the failed stack. Do this only while production has never held real data.
+
+### Loading it
+
+Use your own AWS credentials: the deploy role cannot write table data or users.
+
+```bash
+TABLE_PREFIX=prod_vistaq_ AWS_REGION=ap-southeast-5 npm run seed:reference
+TABLE_PREFIX=prod_vistaq_ COGNITO_USER_POOL_ID=<UserPoolId stack output> \
+  node scripts/create-admin.js <email> "<full name>"
+```
+
+The first command writes the point activity types and the default point configs. The second creates an admin, who signs in with an emailed code. The demo seed refuses production.
+
+### Checking it before the cutover
+
+Get the addresses from the stack:
+
+```bash
+aws cloudformation describe-stacks --region ap-southeast-5 --stack-name vistaq-production \
+  --query "Stacks[0].Outputs[].[OutputKey,OutputValue]" --output table
+```
+
+1. **Health**, on the API's own address and then on `api.vistaq.co` without changing DNS. Both answer 200:
+
+   ```bash
+   curl -i <HttpApiUrl>/health
+   curl -i --resolve "api.vistaq.co:443:$(dig +short <ApiDomainTarget> | head -1)" https://api.vistaq.co/health
+   ```
+
+2. **Allowed frontend.** The answer has an `access-control-allow-origin` header for `https://app.vistaq.co`, and none for `https://stg-appv2.vistaq.co`:
+
+   ```bash
+   curl -i -X OPTIONS <HttpApiUrl>/api/auth/me \
+     -H 'Origin: https://app.vistaq.co' -H 'Access-Control-Request-Method: GET'
+   ```
+
+3. **Sign-in**, as the admin created above. The first call emails a code and returns a `session` for the second, which returns `data.tokens.accessToken` for the third:
+
+   ```bash
+   curl <HttpApiUrl>/api/auth/login -H 'Content-Type: application/json' \
+     -d '{"email":"<email>"}'
+   curl <HttpApiUrl>/api/auth/login/verify -H 'Content-Type: application/json' \
+     -d '{"email":"<email>","session":"<session>","code":"<code>"}'
+   curl <HttpApiUrl>/api/auth/me -H 'Authorization: Bearer <access token>'
+   ```
+
+4. **ETL key.** `POST /api/reports/ingest` with an empty body answers 401 without the key and 400 with it.
+5. **Report upload.** Follow the three steps in [Report Uploads](#report-uploads). Without an ETL address, the last step answers 502 and marks the job `failed`.
+6. **DNS.** `dig +short api.vistaq.co` still shows Vercel.
+
+Then turn on SES: set `emailFrom: VistaQ <no-reply@vistaq.co>` for `production` in `serverless.yml`, deploy again, and check that the next code comes from that address. This updates the user pool without replacing it.
+
+### Cutover checklist
+
+The cutover is its own change, made once the frontend is approved on staging:
+
+1. Decide whether the old production data in Supabase has to move, and move it.
+2. Keep a branch with the old staging workflow, because the merge removes it and the demo site still uses the old staging API.
+3. Point the existing `api` DNS record at `ApiDomainTarget`. Change the record rather than deleting it, and keep the certificate's validation record.
+4. Check that the branch's last commit has no Vercel status, so `vercel.json` still stops Vercel from building it.
+5. Merge into `staging`, then `staging` into `main`, together with the frontend release.
+6. Remove `feature/migrate-to-serverless` from the `production` environment's allowed branches.
+7. Delete the old Vercel project, then `vercel.json`, and remove the Vercel and Supabase secrets.
+
 ## Demo Data on a Stage
 
 `npm run seed:api -- --stage <stage>` fills a non-production stage with demo data through the deployed API, so every record passes the API's validation and the stream consumers derive points and statistics as they would for real data. The data set is the same on every run:
