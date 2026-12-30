@@ -221,9 +221,9 @@
   - give the marking its own correlation id, because no API request is behind it;
   - the deploy role and the functions' permissions boundary need rights for the timers;
   - afterwards, remove the marking from the frontend's `pages/Coaching.tsx`, then the API route. Until then both must stay, or no-shows remain pending.
-- Sign-in code email, wanted by the owner on 2026-12-30: a proper VistaQ template instead of one plain line. The owner approved the wording, in English only. The template is in `serverless.yml`, and works only with MFA set to optional: with MFA off, Cognito ignores it. Tested on dev on 2026-12-30: the email had the design, the code alone signed in, and a deploy makes the setting by itself. Still to do:
-  - deploy staging, then check that its pool reports the template;
-  - check the email on a phone and in Outlook.
+- Sign-in code email, wanted by the owner on 2026-12-30: a proper VistaQ template instead of one plain line. The owner approved the wording, in English only. The template is in `serverless.yml`, and works only with MFA set to optional: with MFA off, Cognito ignores it. Tested on dev on 2026-12-30: the email had the design, the code alone signed in, and a deploy makes the setting by itself.
+  - live on staging since 2026-12-30 (`cf8249d`, run 52691406357): the pool reports optional MFA and the approved email, and an emailed code alone signed in;
+  - still to do: check the email on a phone and in Outlook.
 - Passkeys, chosen by the owner on 2026-12-30 instead of MFA, not started, as their own change: users choose between the emailed code and a passkey (the fingerprint, face or PIN of their device). A separate MFA step is not offered next to them: in Cognito, a user who sets one up can no longer sign in with an emailed code. The optional MFA in `serverless.yml` is only there for the sign-in email. To plan it:
   - Cognito supports it on the current plan, next to emailed codes. A user registers a passkey after signing in once with a code, and still types their email address first. The code stays as the way back in after losing a device;
   - fix the relying party ID (the domain a passkey belongs to) before the first user registers. `vistaq.co` covers its subdomains, staging and production included. Changing it later makes every passkey useless;
