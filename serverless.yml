@@ -270,6 +270,11 @@ resources:
         - Fn::Equals:
             - ${param:apiDomainName, ''}
             - ''
+    HasAlarmEmail:
+      Fn::Not:
+        - Fn::Equals:
+            - ${ssm:/vistaq/${sls:stage}/alarm-email, ''}
+            - ''
     HasLambdaBoundary:
       Fn::Not:
         - Fn::Equals:
@@ -424,6 +429,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}Users
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: id
             AttributeType: S
@@ -476,6 +483,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}AgentCodes
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: agent_code
             AttributeType: S
@@ -508,6 +517,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}GroupTrainers
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: group_id
             AttributeType: S
@@ -534,6 +545,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}PointTransactions
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: user_id
             AttributeType: S
@@ -570,6 +583,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}Groups
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: id
             AttributeType: S
@@ -596,6 +611,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}Prospects
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: id
             AttributeType: S
@@ -636,6 +653,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}UserStats
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: user_id
             AttributeType: S
@@ -662,6 +681,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}PointTotals
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: user_id
             AttributeType: S
@@ -688,6 +709,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}AwardGuards
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: subject_id
             AttributeType: S
@@ -705,6 +728,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}SalesAwards
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: user_id
             AttributeType: S
@@ -722,6 +747,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}PointConfigs
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: activity
             AttributeType: S
@@ -746,6 +773,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}PointActivityTypes
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: name
             AttributeType: S
@@ -759,6 +788,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}Events
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: id
             AttributeType: S
@@ -795,6 +826,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}EventGroups
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: event_id
             AttributeType: S
@@ -827,6 +860,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}EventAgents
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: event_id
             AttributeType: S
@@ -859,6 +894,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}CoachingSessions
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: id
             AttributeType: S
@@ -905,6 +942,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}CoachingSessionGroups
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: session_id
             AttributeType: S
@@ -933,6 +972,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}CoachingSessionAgents
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: session_id
             AttributeType: S
@@ -961,6 +1002,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}CoachingAttendance
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: session_id
             AttributeType: S
@@ -980,6 +1023,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}SalesReportYtd
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: user_id
             AttributeType: S
@@ -1012,6 +1057,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}SalesReportMtd
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: user_id
             AttributeType: S
@@ -1044,6 +1091,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}UploadBatches
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: id
             AttributeType: S
@@ -1082,6 +1131,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}ReportJobs
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: reference
             AttributeType: S
@@ -1108,6 +1159,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}Taxonomies
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: id
             AttributeType: S
@@ -1134,6 +1187,8 @@ resources:
       Properties:
         TableName: ${param:tablePrefix}Labels
         BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
         AttributeDefinitions:
           - AttributeName: key
             AttributeType: S
@@ -1187,6 +1242,158 @@ resources:
         QueueName: ${self:service}-${sls:stage}-stats-dlq.fifo
         FifoQueue: true
         MessageRetentionPeriod: 1209600
+    # Not encrypted: CloudWatch cannot publish to a topic that uses the default
+    # SNS key, and an alarm email holds no personal data.
+    AlarmTopic:
+      Type: AWS::SNS::Topic
+      Properties:
+        TopicName: ${self:service}-${sls:stage}-alarms
+    AlarmEmail:
+      Type: AWS::SNS::Subscription
+      Condition: HasAlarmEmail
+      Properties:
+        TopicArn:
+          Ref: AlarmTopic
+        Protocol: email
+        Endpoint: ${ssm:/vistaq/${sls:stage}/alarm-email, ''}
+    ApiErrorsAlarm:
+      Type: AWS::CloudWatch::Alarm
+      Properties:
+        AlarmName: ${self:service}-${sls:stage}-api-errors
+        AlarmDescription: >-
+          An API call failed with a server error (5xx). Look for request_failed in
+          the error log /aws/lambda/${self:service}-${sls:stage}-api.
+        Namespace: AWS/ApiGateway
+        MetricName: 5xx
+        Dimensions:
+          - Name: ApiId
+            Value:
+              Ref: HttpApi
+        Statistic: Sum
+        Period: 300
+        EvaluationPeriods: 1
+        Threshold: 1
+        ComparisonOperator: GreaterThanOrEqualToThreshold
+        TreatMissingData: notBreaching
+        AlarmActions:
+          - Ref: AlarmTopic
+    # These functions report failed records instead of failing, so Lambda's own
+    # error count stays at zero. Their error log lines are counted instead.
+    AwardPointsErrorFilter:
+      Type: AWS::Logs::MetricFilter
+      Properties:
+        LogGroupName:
+          Ref: AwardPointsLogGroup
+        FilterPattern: '{ $.level = "error" }'
+        MetricTransformations:
+          - MetricNamespace: ${self:service}-${sls:stage}
+            MetricName: PointsAndFiguresErrors
+            MetricValue: '1'
+            DefaultValue: 0
+    StatsStreamErrorFilter:
+      Type: AWS::Logs::MetricFilter
+      Properties:
+        LogGroupName:
+          Ref: StatsStreamLogGroup
+        FilterPattern: '{ $.level = "error" }'
+        MetricTransformations:
+          - MetricNamespace: ${self:service}-${sls:stage}
+            MetricName: PointsAndFiguresErrors
+            MetricValue: '1'
+            DefaultValue: 0
+    StatsRecomputeErrorFilter:
+      Type: AWS::Logs::MetricFilter
+      Properties:
+        LogGroupName:
+          Ref: StatsRecomputeLogGroup
+        FilterPattern: '{ $.level = "error" }'
+        MetricTransformations:
+          - MetricNamespace: ${self:service}-${sls:stage}
+            MetricName: PointsAndFiguresErrors
+            MetricValue: '1'
+            DefaultValue: 0
+    PointsAndFiguresErrorsAlarm:
+      Type: AWS::CloudWatch::Alarm
+      Properties:
+        AlarmName: ${self:service}-${sls:stage}-points-and-figures-errors
+        AlarmDescription: >-
+          Awarding points or recounting figures failed. A failed record is tried
+          again a few times. Look for level error in the logs of awardPoints,
+          statsStream and statsRecompute.
+        Namespace: ${self:service}-${sls:stage}
+        MetricName: PointsAndFiguresErrors
+        Statistic: Sum
+        Period: 300
+        EvaluationPeriods: 1
+        Threshold: 1
+        ComparisonOperator: GreaterThanOrEqualToThreshold
+        TreatMissingData: notBreaching
+        AlarmActions:
+          - Ref: AlarmTopic
+    AwardPointsFailuresAlarm:
+      Type: AWS::CloudWatch::Alarm
+      Properties:
+        AlarmName: ${self:service}-${sls:stage}-award-points-failures
+        AlarmDescription: >-
+          Points were not awarded after every retry. The failed change is in the
+          queue ${self:service}-${sls:stage}-award-points-failures for 14 days.
+        Namespace: AWS/SQS
+        MetricName: ApproximateNumberOfMessagesVisible
+        Dimensions:
+          - Name: QueueName
+            Value:
+              Fn::GetAtt: [AwardPointsFailureQueue, QueueName]
+        Statistic: Maximum
+        Period: 300
+        EvaluationPeriods: 1
+        Threshold: 1
+        ComparisonOperator: GreaterThanOrEqualToThreshold
+        TreatMissingData: notBreaching
+        AlarmActions:
+          - Ref: AlarmTopic
+    StatsStreamFailuresAlarm:
+      Type: AWS::CloudWatch::Alarm
+      Properties:
+        AlarmName: ${self:service}-${sls:stage}-stats-stream-failures
+        AlarmDescription: >-
+          Figures were not queued for a recount after every retry. The failed
+          change is in the queue ${self:service}-${sls:stage}-stats-stream-failures
+          for 14 days.
+        Namespace: AWS/SQS
+        MetricName: ApproximateNumberOfMessagesVisible
+        Dimensions:
+          - Name: QueueName
+            Value:
+              Fn::GetAtt: [StatsStreamFailureQueue, QueueName]
+        Statistic: Maximum
+        Period: 300
+        EvaluationPeriods: 1
+        Threshold: 1
+        ComparisonOperator: GreaterThanOrEqualToThreshold
+        TreatMissingData: notBreaching
+        AlarmActions:
+          - Ref: AlarmTopic
+    StatsDeadLetterAlarm:
+      Type: AWS::CloudWatch::Alarm
+      Properties:
+        AlarmName: ${self:service}-${sls:stage}-stats-dlq
+        AlarmDescription: >-
+          An agent's figures were not recounted after every retry. The message is
+          in the queue ${self:service}-${sls:stage}-stats-dlq.fifo for 14 days.
+        Namespace: AWS/SQS
+        MetricName: ApproximateNumberOfMessagesVisible
+        Dimensions:
+          - Name: QueueName
+            Value:
+              Fn::GetAtt: [StatsDeadLetterQueue, QueueName]
+        Statistic: Maximum
+        Period: 300
+        EvaluationPeriods: 1
+        Threshold: 1
+        ComparisonOperator: GreaterThanOrEqualToThreshold
+        TreatMissingData: notBreaching
+        AlarmActions:
+          - Ref: AlarmTopic
   Outputs:
     UsersTableName:
       Value:

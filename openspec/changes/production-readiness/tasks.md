@@ -206,6 +206,19 @@
 
   (done 2026-12-30 with a prospect that was created, changed, renamed and deleted: each request's id was in its points line and both figures lines, the delete was found by its record id, and none of the prospect's values was in any line.)
 
+## 9. Backups and alarms
+
+- [x] 9.1 Add point-in-time recovery to every table, and alarms that email the owner:
+  - `serverless.yml`: the backups, the topic with its email address from SSM, and alarms for server errors, failed points or figures, and messages in the three failure queues;
+  - `infra/deploy-role.yml`: the actions these need, limited to the stage;
+  - the README's "Alarms" and "Backups" sections, and `.claude/rules/logging.md`.
+
+  Verify with unit tests that every table, every failure queue and every function behind a stream or queue is covered, and that no email address is in the repository.
+- [ ] 9.2 After the owner confirms, in this order: the owner sets `/vistaq/staging/alarm-email`, the `vistaq-deploy-staging` stack is updated from the template, staging is deployed, and the owner clicks AWS's confirmation email. Verify:
+  - every `stg_vistaq_` table reports point-in-time recovery as enabled;
+  - a test message in a failure queue sends an alarm email, and the alarm clears once the message is removed.
+- [ ] 9.3 Before the first production deploy (7.2), rehearse the deploy role on the throwaway stage, as `infra/README.md` describes: only that creates tables with backups, alarms and the topic from nothing with the limited role. Then set `/vistaq/production/alarm-email`. The role update is part of 8.3. After the deploy, confirm the email and check the same two points.
+
 ## Workflow follow-up
 
 - Archive the change once every task is done and the specs are synced.

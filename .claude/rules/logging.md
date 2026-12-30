@@ -25,5 +25,6 @@
 * Server errors are logged once, in the central error handler, not in each layer. Client errors (4xx) are only in the request log.
 * `logInfo` is for the stream log only. The request log already has every API call.
 * Name the event in snake case (`stream_record_failed`) and pass ids as fields. Never pass a name, email, phone number, request body or token.
+* An `error` line from a function that a stream or queue calls sets off an alarm that emails the owner. Use `logWarning` for what needs no action, and give a new function of that kind its own metric filter in `serverless.yml` (a unit test fails until it has one).
 * `redact` masks emails, phone numbers, sign-in codes and tokens inside error messages. It is a safety net for text we did not write, not a reason to pass such values.
 * Never put personal data in a URL path: the gateway logs the path as it is.

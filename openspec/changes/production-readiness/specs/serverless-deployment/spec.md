@@ -112,3 +112,29 @@ Every stage SHALL log one line for each prospect and attendance change that reac
 #### Scenario: Figures updated
 - **WHEN** an agent's figures are recounted after a prospect change
 - **THEN** a line names the agent, the prospects and the correlation ids of the requests behind them
+
+### Requirement: Tables can be restored
+Every DynamoDB table SHALL have point-in-time recovery, so that its data can be restored to any second of the last 35 days.
+
+#### Scenario: Data deleted by mistake
+- **WHEN** records are deleted by mistake and this is noticed within 35 days
+- **THEN** the table can be restored, as a new table, to the moment before
+
+#### Scenario: A new table
+- **WHEN** a table is added to `serverless.yml` without point-in-time recovery
+- **THEN** the unit tests fail
+
+### Requirement: Failures reach the owner by email
+Each stage SHALL email one address when an API call answers with a server error, when awarding points or recounting figures fails, and when a failure queue holds a message. The address SHALL come from an SSM parameter and never be in the repository.
+
+#### Scenario: Points that could not be awarded
+- **WHEN** a change still fails after its last retry and lands in a failure queue
+- **THEN** the owner gets an email that names the queue
+
+#### Scenario: Failed record
+- **WHEN** a function behind a stream or queue logs an error, while the function itself reports success to Lambda
+- **THEN** the owner still gets an email
+
+#### Scenario: Stage without an address
+- **WHEN** a stage has no `alarm-email` parameter
+- **THEN** it deploys, and its alarms email nobody

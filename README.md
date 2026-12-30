@@ -118,6 +118,41 @@ aws logs tail /aws/lambda/vistaq-staging-awardPoints --region ap-southeast-5 --f
 
 A deleted record has no `correlationId`, so search for its `recordId`. Emails, phone numbers, sign-in codes and tokens stay out of all three logs, and the stream log never shows a field's value. `.claude/rules/logging.md` has the rules for new log lines.
 
+## Alarms
+
+Five alarms per stage email one address when something fails. Each fires on the first failure within five minutes:
+
+| Alarm | What happened | Where to look |
+|---|---|---|
+| `vistaq-<stage>-api-errors` | An API call answered with a server error (5xx) | Error log of `api`, event `request_failed` |
+| `vistaq-<stage>-points-and-figures-errors` | Awarding points or recounting figures failed, and may still succeed on a retry | Error logs of `awardPoints`, `statsStream` and `statsRecompute` |
+| `vistaq-<stage>-award-points-failures` | Points were not awarded after every retry | The queue with the alarm's name |
+| `vistaq-<stage>-stats-stream-failures` | Figures were not queued for a recount after every retry | The queue with the alarm's name |
+| `vistaq-<stage>-stats-dlq` | An agent's figures were not recounted after every retry | The queue `vistaq-<stage>-stats-dlq.fifo` |
+
+The address is in an SSM parameter, because this repository is public. Set it before the stage's deploy:
+
+```bash
+aws ssm put-parameter --region ap-southeast-5 --type String \
+  --name /vistaq/<stage>/alarm-email --value <address>
+```
+
+After the deploy, AWS sends that address a confirmation email. No alarm arrives until its link is clicked. Every alarm email also has an unsubscribe link, which stops the alarms without telling anyone. A stage without the parameter has the alarms but sends no email.
+
+An alarm emails once, when it starts, however many errors follow. `api-errors` also fires on the two 503 answers the API gives on purpose: maintenance mode and a failed user lookup. A queue's alarm stays on until the queue is empty, so a second failure in the same queue sends no new email. Messages stay in a queue for 14 days.
+
+## Backups
+
+Every table has point-in-time recovery: it can be restored to any second of the last 35 days. A restore always creates a new table, so the data then has to be copied back:
+
+```bash
+aws dynamodb restore-table-to-point-in-time --region ap-southeast-5 \
+  --source-table-name <table> --target-table-name <table>-restored \
+  --restore-date-time <time in UTC>
+```
+
+This does not cover the Cognito accounts or the report files in S3.
+
 ## Sign-in Email (SES)
 
 Cognito emails a code for every sign-in. A stage sends it in one of two ways, chosen by the `emailFrom` param in `serverless.yml`:
@@ -182,7 +217,7 @@ The first deploy has to succeed in one attempt. If it fails, the rollback leaves
      --certificate-arn <apiCertificateArn in serverless.yml> --query Certificate.Status --output text
    ```
 
-2. Check that the `vistaq-deploy-production` stack exists, and that the `/vistaq/production/etl-api-key` parameter is set.
+2. Check that the `vistaq-deploy-production` stack exists and is up to date with `infra/deploy-role.yml`, and that the `/vistaq/production/etl-api-key` and `/vistaq/production/alarm-email` parameters are set.
 3. Build the template with `npx sls package --stage production`. In `.serverless/cloudformation-template-update-stack.json`, check the domain, `Retain` on the tables and bucket, and `COGNITO_DEFAULT` as the email sender.
 4. Leave `emailFrom` unset, so the first deploy does not depend on SES.
 5. Start the workflow as above.

@@ -358,6 +358,103 @@ describe('serverless.yml data tables', () => {
   });
 });
 
+describe('serverless.yml backups and alarms', () => {
+  const ofType = (type: string) =>
+    Object.entries(Resources).filter(([, r]) => r.Type === type);
+  const alarms = ofType('AWS::CloudWatch::Alarm').map(([, r]) => r.Properties);
+  const events = Object.entries(config.functions).flatMap(([name, f]) =>
+    (f.events ?? []).map((event) => ({ name, ...event })),
+  );
+  const arnOf = (value: unknown) =>
+    (value as { 'Fn::GetAtt': [string, string] })['Fn::GetAtt'][0];
+
+  it('can restore every table to an earlier moment', () => {
+    for (const table of tables) {
+      expect(table.Properties, table.Properties.TableName).toHaveProperty(
+        'PointInTimeRecoverySpecification',
+        { PointInTimeRecoveryEnabled: true },
+      );
+    }
+  });
+
+  it('emails an address that is kept in SSM, because this repository is public', () => {
+    const address = "${ssm:/vistaq/${sls:stage}/alarm-email, ''}";
+
+    expect(ofType('AWS::SNS::Subscription')).toEqual([
+      [
+        'AlarmEmail',
+        {
+          Type: 'AWS::SNS::Subscription',
+          Condition: 'HasAlarmEmail',
+          Properties: { TopicArn: { Ref: 'AlarmTopic' }, Protocol: 'email', Endpoint: address },
+        },
+      ],
+    ]);
+    expect(config.resources.Conditions.HasAlarmEmail).toEqual({
+      'Fn::Not': [{ 'Fn::Equals': [address, ''] }],
+    });
+  });
+
+  it('sends every alarm to that address after one failure, and none while nothing is reported', () => {
+    expect(alarms).not.toHaveLength(0);
+    for (const alarm of alarms) {
+      expect(alarm).toMatchObject({
+        AlarmName: expect.stringMatching(/^\$\{self:service\}-\$\{sls:stage\}-/),
+        AlarmActions: [{ Ref: 'AlarmTopic' }],
+        ComparisonOperator: 'GreaterThanOrEqualToThreshold',
+        Threshold: 1,
+        EvaluationPeriods: 1,
+        TreatMissingData: 'notBreaching',
+      });
+    }
+  });
+
+  it('has an alarm for the API answering with a server error', () => {
+    expect(alarms).toContainEqual(
+      expect.objectContaining({
+        Namespace: 'AWS/ApiGateway',
+        MetricName: '5xx',
+        Dimensions: [{ Name: 'ApiId', Value: { Ref: 'HttpApi' } }],
+        Statistic: 'Sum',
+      }),
+    );
+  });
+
+  it('counts the error log lines of every function that a stream or queue calls', () => {
+    const called = events.filter((e) => e.stream || e.sqs).map((e) => e.name);
+    const filters = ofType('AWS::Logs::MetricFilter').map(([, r]) => r.Properties);
+    const metric = { MetricNamespace: '${self:service}-${sls:stage}', MetricName: 'PointsAndFiguresErrors' };
+
+    expect(filters.map((f) => f.LogGroupName.Ref).sort()).toEqual(
+      [...new Set(called)].map((n) => `${n[0].toUpperCase()}${n.slice(1)}LogGroup`).sort(),
+    );
+    for (const filter of filters) {
+      expect(filter.FilterPattern).toBe('{ $.level = "error" }');
+      expect(filter.MetricTransformations).toEqual([{ ...metric, MetricValue: '1', DefaultValue: 0 }]);
+    }
+    expect(alarms).toContainEqual(
+      expect.objectContaining({ Namespace: metric.MetricNamespace, MetricName: metric.MetricName, Statistic: 'Sum' }),
+    );
+  });
+
+  it('has an alarm for every queue that keeps what failed after all retries', () => {
+    const fromStreams = events
+      .filter((e) => e.stream)
+      .map((e) => arnOf((e.stream!.destinations!.onFailure as { arn: unknown }).arn));
+    const fromQueues = ofType('AWS::SQS::Queue')
+      .filter(([, q]) => q.Properties.RedrivePolicy)
+      .map(([, q]) => arnOf(q.Properties.RedrivePolicy.deadLetterTargetArn));
+    const watched = alarms
+      .filter((a) => a.Namespace === 'AWS/SQS')
+      .map((a) => {
+        expect(a.MetricName).toBe('ApproximateNumberOfMessagesVisible');
+        return arnOf(a.Dimensions[0].Value);
+      });
+
+    expect(watched.sort()).toEqual([...new Set([...fromStreams, ...fromQueues])].sort());
+  });
+});
+
 describe('serverless.yml Cognito resources', () => {
   const { UserPool, UserPoolClient } = Resources;
 

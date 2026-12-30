@@ -114,6 +114,29 @@ describe('infra/deploy-role.yml deploy policy', () => {
     }
   });
 
+  it('can set up the backups, and the alarms of its own stage only', () => {
+    const arn = (service: string, name: string) =>
+      `arn:aws:${service}:\${AWS::Region}:\${AWS::AccountId}:${name}`;
+    const resources = {
+      'dynamodb:UpdateContinuousBackups': arn('dynamodb', 'table/${TablePrefix}*'),
+      'logs:PutMetricFilter': arn('logs', 'log-group:/aws/lambda/vistaq-${Stage}-*'),
+      'logs:DescribeMetricFilters': arn('logs', 'log-group:/aws/lambda/vistaq-${Stage}-*'),
+      'cloudwatch:PutMetricAlarm': arn('cloudwatch', 'alarm:vistaq-${Stage}-*'),
+      'cloudwatch:DescribeAlarms': arn('cloudwatch', 'alarm:vistaq-${Stage}-*'),
+      'cloudwatch:TagResource': arn('cloudwatch', 'alarm:vistaq-${Stage}-*'),
+      'sns:CreateTopic': arn('sns', 'vistaq-${Stage}-*'),
+      'sns:Subscribe': arn('sns', 'vistaq-${Stage}-*'),
+      'sns:TagResource': arn('sns', 'vistaq-${Stage}-*'),
+    };
+
+    for (const [action, resource] of Object.entries(resources)) {
+      expect(
+        deploy.filter((s) => [s.Action].flat().includes(action)).map((s) => s.Resource),
+        action,
+      ).toEqual([resource]);
+    }
+  });
+
   it('uses no wildcard beyond reading function and bucket settings', () => {
     expect(actionsOf(deploy).filter((a) => a.includes('*'))).toEqual([
       'lambda:Get*',

@@ -249,6 +249,42 @@ Resources:
                   - !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/http-api/vistaq-${Stage}
                   - !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/http-api/vistaq-${Stage}:*
                   - !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/vistaq-${Stage}-*
+              - Sid: ErrorCounts
+                Effect: Allow
+                Action:
+                  - logs:DeleteMetricFilter
+                  - logs:DescribeMetricFilters
+                  - logs:PutMetricFilter
+                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/vistaq-${Stage}-*
+              - Sid: Alarms
+                Effect: Allow
+                Action:
+                  - cloudwatch:DeleteAlarms
+                  - cloudwatch:DescribeAlarms
+                  - cloudwatch:ListTagsForResource
+                  - cloudwatch:PutMetricAlarm
+                  - cloudwatch:TagResource
+                  - cloudwatch:UntagResource
+                Resource: !Sub arn:aws:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:vistaq-${Stage}-*
+              # A subscription's ARN is its topic's ARN plus an id, so the
+              # pattern covers both.
+              - Sid: AlarmTopic
+                Effect: Allow
+                Action:
+                  - sns:CreateTopic
+                  - sns:DeleteTopic
+                  - sns:GetDataProtectionPolicy
+                  - sns:GetSubscriptionAttributes
+                  - sns:GetTopicAttributes
+                  - sns:ListSubscriptionsByTopic
+                  - sns:ListTagsForResource
+                  - sns:SetSubscriptionAttributes
+                  - sns:SetTopicAttributes
+                  - sns:Subscribe
+                  - sns:TagResource
+                  - sns:Unsubscribe
+                  - sns:UntagResource
+                Resource: !Sub arn:aws:sns:${AWS::Region}:${AWS::AccountId}:vistaq-${Stage}-*
               - Sid: Queues
                 Effect: Allow
                 Action:
@@ -274,6 +310,7 @@ Resources:
                   - dynamodb:ListTagsOfResource
                   - dynamodb:TagResource
                   - dynamodb:UntagResource
+                  - dynamodb:UpdateContinuousBackups
                   - dynamodb:UpdateTable
                 Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TablePrefix}*
               - Sid: ReportsBucketWithoutItsFiles
