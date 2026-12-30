@@ -216,7 +216,7 @@
 - Coaching no-shows, planned by the owner on 2026-12-30 as its own change, not started: make marking them event-driven, so the frontend no longer calls the API for it. Today the Coaching page calls `POST /coaching-sessions/{sessionId}/mark-non-attendees` for every ended session with a no-show, each time it opens. The change replaces the idea of a pending count in the session list. To plan it:
   - the end of a session changes no record, so a DynamoDB stream alone cannot trigger it. It needs a timer, such as one EventBridge Scheduler schedule per session at its end time (the service works in ap-southeast-5), that runs the existing `markPendingAsDidNotAttend`;
   - move the timer when a session's end time changes, and remove it when the session is cancelled or deleted. Agents added after the end need marking too;
-  - decide whether an agent may still join after the end. The API allows it today, and it earns points;
+  - joining after the end stays allowed, and still earns points (owner, 2026-12-30), because some agents attend through an external party or together with another agent. An agent already marked as a no-show must still be able to join;
   - mark the sessions that ended before the change once;
   - give the marking its own correlation id, because no API request is behind it;
   - the deploy role and the functions' permissions boundary need rights for the timers;
