@@ -9,6 +9,11 @@ On a stage that has an email sender configured, the sign-in code email SHALL be 
 - **WHEN** a user requests a sign-in code on production
 - **THEN** the email comes from `VistaQ <no-reply@vistaq.co>` and passes DKIM for `vistaq.co`
 
+#### Scenario: What the email says
+- **WHEN** a user requests a sign-in code on a stage with a sender
+- **THEN** the VistaQ email shows the code, that it works for 15 minutes, and what to do if they did not ask for it
+- **AND** the code alone signs them in, without a second step
+
 #### Scenario: Busy day
 - **WHEN** production has already sent 50 sign-in emails today and another user requests a code
 - **THEN** that code is still delivered

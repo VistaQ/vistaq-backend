@@ -388,6 +388,22 @@ describe('serverless.yml Cognito resources', () => {
     expect(config.params.dev.emailFrom).toBeUndefined();
   });
 
+  it('gives the sign-in email the code once, within the length Cognito accepts', () => {
+    const email: string = UserPool.Properties.EmailAuthenticationMessage;
+
+    expect(email.split('{####}')).toHaveLength(2);
+    expect(email.length).toBeLessThan(20_000);
+  });
+
+  it('allows email MFA where SES sends, because Cognito ignores the sign-in email without it', () => {
+    expect(UserPool.Properties.MfaConfiguration).toEqual({
+      'Fn::If': ['UseSes', 'OPTIONAL', 'OFF'],
+    });
+    expect(UserPool.Properties.EnabledMfas).toEqual({
+      'Fn::If': ['UseSes', ['EMAIL_OTP'], { Ref: 'AWS::NoValue' }],
+    });
+  });
+
   it('disables self sign-up so only the backend creates users', () => {
     expect(UserPool.Properties.AdminCreateUserConfig).toEqual({
       AllowAdminCreateUserOnly: true,

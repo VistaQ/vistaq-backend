@@ -323,8 +323,69 @@ resources:
             AllowedFirstAuthFactors:
               - PASSWORD
               - EMAIL_OTP
+        # Cognito ignores the email below unless email MFA is allowed, which needs
+        # SES. Nobody has MFA set up, so the emailed code alone still signs in.
+        MfaConfiguration:
+          Fn::If:
+            - UseSes
+            - OPTIONAL
+            - 'OFF'
+        EnabledMfas:
+          Fn::If:
+            - UseSes
+            - - EMAIL_OTP
+            - Ref: AWS::NoValue
         EmailAuthenticationSubject: Your VistaQ sign-in code
-        EmailAuthenticationMessage: 'Your VistaQ sign-in code is {####}'
+        # No link on purpose, so a fake sign-in email with one stands out.
+        EmailAuthenticationMessage: |-
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+          <meta name="color-scheme" content="light">
+          <title>Your VistaQ sign-in code</title>
+          </head>
+          <body style="margin:0; padding:0; background-color:#f8f9fb;">
+          <div style="display:none; max-height:0; overflow:hidden;">It works for 15 minutes. Didn't ask for it? You can ignore this email.</div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f8f9fb">
+          <tr>
+          <td align="center" style="padding:24px 12px;">
+          <!--[if mso]><table role="presentation" width="480" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:480px; border:1px solid #e3e7ee; font-family:'Segoe UI', Helvetica, Arial, sans-serif; color:#131a2c;">
+          <tr>
+          <td bgcolor="#111b36" style="padding:20px 24px;">
+          <img src="https://app.vistaq.co/vistaq-logo.png" width="97" height="32" alt="VistaQ" style="display:block; border:0; color:#ffffff; font-size:20px; font-weight:bold; line-height:32px;">
+          </td>
+          </tr>
+          <tr>
+          <td style="padding:28px 24px 24px;">
+          <h1 style="margin:0 0 8px; font-size:20px; line-height:28px; font-weight:600;">Your sign-in code</h1>
+          <p style="margin:0 0 20px; font-size:16px; line-height:24px;">Enter this code on the VistaQ sign-in page.</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+          <td align="center" bgcolor="#eef1f6" style="padding:18px 8px; font-size:32px; line-height:40px; font-weight:bold; letter-spacing:4px; color:#23366f;">{####}</td>
+          </tr>
+          </table>
+          <p style="margin:20px 0 0; font-size:16px; line-height:24px;">The code works for <strong>15 minutes</strong>. If you ask for a new one, this one stops working.</p>
+          </td>
+          </tr>
+          <tr>
+          <td style="padding:20px 24px 24px; border-top:1px solid #e3e7ee;">
+          <h2 style="margin:0 0 6px; font-size:16px; line-height:24px; font-weight:600;">Didn't ask for this code?</h2>
+          <p style="margin:0 0 12px; font-size:14px; line-height:22px;">You can ignore this email. Someone may have typed your email address by mistake, and they can't sign in without the code.</p>
+          <p style="margin:0; font-size:14px; line-height:22px;">Don't share the code with anyone, even someone who says they are from VistaQ. If these emails keep coming, tell your VistaQ admin.</p>
+          </td>
+          </tr>
+          </table>
+          <!--[if mso]></td></tr></table><![endif]-->
+          <p style="margin:16px 0 0; font-family:'Segoe UI', Helvetica, Arial, sans-serif; font-size:12px; line-height:18px; color:#566078;">This is an automatic email. Replies are not read.</p>
+          </td>
+          </tr>
+          </table>
+          </body>
+          </html>
         EmailConfiguration:
           Fn::If:
             - UseSes

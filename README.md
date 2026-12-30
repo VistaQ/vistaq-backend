@@ -123,7 +123,7 @@ A deleted record has no `correlationId`, so search for its `recordId`. Emails, p
 Cognito emails a code for every sign-in. A stage sends it in one of two ways, chosen by the `emailFrom` param in `serverless.yml`:
 
 - **Not set:** Cognito's default sender. It sends at most 50 emails a day, and every stage in the AWS account shares that cap.
-- **Set**, for example `emailFrom: VistaQ <no-reply@vistaq.co>`: the account's SES identity for `vistaq.co`, from that address. Removing the param goes back to the default sender.
+- **Set**, for example `emailFrom: VistaQ <no-reply@vistaq.co>`: the account's SES identity for `vistaq.co`, from that address, with the VistaQ email in `EmailAuthenticationMessage`. Cognito uses that email only while MFA is optional, so the stack sets that too. Users still sign in with the emailed code alone. Removing the param goes back to the default sender and its plain text.
 
 The identity is in **ap-southeast-2 (Sydney)**, not in the stages' region. For a user pool in ap-southeast-5 (Malaysia), Cognito accepts only an identity in Sydney. Every stage shares it, so it is set up once per account, outside `serverless.yml`:
 

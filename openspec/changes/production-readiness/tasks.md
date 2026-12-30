@@ -221,12 +221,13 @@
   - give the marking its own correlation id, because no API request is behind it;
   - the deploy role and the functions' permissions boundary need rights for the timers;
   - afterwards, remove the marking from the frontend's `pages/Coaching.tsx`, then the API route. Until then both must stay, or no-shows remain pending.
-- Sign-in code email, wanted by the owner on 2026-12-30, not started: give the email with the sign-in code a proper VistaQ template instead of one plain line. To do it:
-  - look at a received email first. `serverless.yml` already sets `EmailAuthenticationSubject` and `EmailAuthenticationMessage`, but Cognito does not report them on the staging pool, so they may not be in use;
-  - if they are, put the template in `EmailAuthenticationMessage`: at most 20,000 characters, with `{####}` where the code goes. AWS does not say whether it accepts HTML there, so try it on dev;
-  - if they are not, or HTML is refused, use Cognito's custom email sender trigger, which AWS documents for sign-in codes. Our own function then sends every email of the pool through SES. It needs a KMS key to read the code, and rights in the deploy role and the permissions boundary. The code must never be logged;
-  - say in the email that the code works for 15 minutes, and what to do if the reader did not ask for it;
-  - get the wording, the language and the logo from the owner, and check the result in Gmail and Outlook, on a phone and on a computer.
+- Sign-in code email, wanted by the owner on 2026-12-30: a proper VistaQ template instead of one plain line. The owner approved the wording, in English only. The template is in `serverless.yml`, and works only with MFA set to optional: with MFA off, Cognito ignores it. Tested on dev on 2026-12-30: the email had the design, the code alone signed in, and a deploy makes the setting by itself. Still to do:
+  - deploy staging, then check that its pool reports the template;
+  - check the email on a phone and in Outlook.
+- Passkeys, chosen by the owner on 2026-12-30 instead of MFA, not started, as their own change: users choose between the emailed code and a passkey (the fingerprint, face or PIN of their device). A separate MFA step is not offered next to them: in Cognito, a user who sets one up can no longer sign in with an emailed code. The optional MFA in `serverless.yml` is only there for the sign-in email. To plan it:
+  - Cognito supports it on the current plan, next to emailed codes. A user registers a passkey after signing in once with a code, and still types their email address first. The code stays as the way back in after losing a device;
+  - fix the relying party ID (the domain a passkey belongs to) before the first user registers. `vistaq.co` covers its subdomains, staging and production included. Changing it later makes every passkey useless;
+  - the API needs routes to register, list and remove passkeys and to sign in with one. The frontend needs the browser prompts, and a place in the profile to manage them.
 - Cutover change, after the frontend signs off on `stg-appv2.vistaq.co` against `stg-apiv2.vistaq.co`:
   - decide on and run the Supabase data migration;
   - point `api.vistaq.co` at the regional domain on Vercel;
