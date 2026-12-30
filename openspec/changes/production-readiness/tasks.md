@@ -214,9 +214,11 @@
   - the README's "Alarms" and "Backups" sections, and `.claude/rules/logging.md`.
 
   Verify with unit tests that every table, every failure queue and every function behind a stream or queue is covered, and that no email address is in the repository.
-- [ ] 9.2 After the owner confirms, in this order: the owner sets `/vistaq/staging/alarm-email`, the `vistaq-deploy-staging` stack is updated from the template, staging is deployed, and the owner clicks AWS's confirmation email. Verify:
+- [x] 9.2 After the owner confirms, in this order: the owner sets `/vistaq/staging/alarm-email`, the `vistaq-deploy-staging` stack is updated from the template, staging is deployed, and the owner clicks AWS's confirmation email. Verify:
   - every `stg_vistaq_` table reports point-in-time recovery as enabled;
   - a test message in a failure queue sends an alarm email, and the alarm clears once the message is removed.
+
+  (done 2026-12-30 with `44716f9`, run 52711106918: backups are on for all 25 tables, for 35 days each. A test message in `vistaq-staging-stats-dlq.fifo` set off only its own alarm after 2 minutes, the owner received the email, and the alarm cleared 6 minutes after the message was removed. The other four alarms have not been set off.)
 - [ ] 9.3 Before the first production deploy (7.2), rehearse the deploy role on the throwaway stage, as `infra/README.md` describes: only that creates tables with backups, alarms and the topic from nothing with the limited role. Then set `/vistaq/production/alarm-email`. The role update is part of 8.3. After the deploy, confirm the email and check the same two points.
 
 ## Workflow follow-up
