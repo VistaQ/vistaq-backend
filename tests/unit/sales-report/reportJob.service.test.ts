@@ -1,301 +1,289 @@
-// Set env vars BEFORE importing — EnvVars captures them at module load time
-process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'https://test.supabase.co';
-process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'test-anon';
-process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || 'test-srk';
-process.env.FRONTEND_RESET_PASSWORD_URL = process.env.FRONTEND_RESET_PASSWORD_URL || 'http://test/reset';
-process.env.ETL_SERVICE_URL = process.env.ETL_SERVICE_URL || 'http://etl';
-process.env.ETL_API_KEY = process.env.ETL_API_KEY || 'test-key';
-process.env.BACKEND_BASE_URL = 'http://api';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import type { Mock } from 'vitest';
 
 import reportJobService from '@src/services/reportJob.service';
 import reportJobRepository from '@src/repositories/reportJob.repository';
-import salesReportService from '@src/services/salesReport.service';
 import salesReportYtdRepository from '@src/repositories/salesReportYtd.repository';
+import storageService from '@src/services/storage.service';
 import etlService from '@src/services/etl.service';
-import supabaseService from '@src/services/supabase.service';
 import {
-  ReportJobNotFoundError,
+  EtlKickoffFailedError,
+  EtlServiceError,
+  JobNotPendingError,
   JobNotRetryableError,
+  ReportFileMissingError,
+  ReportJobForbiddenError,
+  ReportJobNotFoundError,
 } from '@src/models/errors/reportJob.errors';
 import { NonConsecutiveUploadError } from '@src/models/errors/salesReport.errors';
+import type { IReportJob } from '@src/types/reportJob.types';
 
-jest.mock('@src/repositories/reportJob.repository', () => ({
+vi.mock('@src/repositories/reportJob.repository', () => ({
   __esModule: true,
   default: {
-    insertJob: jest.fn(), findByReference: jest.fn(),
-    markProcessing: jest.fn(), markCompleted: jest.fn(), markFailed: jest.fn(),
+    insertJob: vi.fn(), findByReference: vi.fn(),
+    markProcessing: vi.fn(), markFailedFrom: vi.fn(),
   },
 }));
-jest.mock('@src/services/salesReport.service', () => ({
+vi.mock('@src/repositories/salesReportYtd.repository', () => ({
   __esModule: true,
-  default: { uploadReport: jest.fn() },
+  default: { findLatestUploadedMonth: vi.fn() },
 }));
-jest.mock('@src/repositories/salesReportYtd.repository', () => ({
+vi.mock('@src/services/storage.service', () => ({
   __esModule: true,
-  default: { findLatestUploadedMonth: jest.fn() },
+  default: { presignedUpload: vi.fn(), headSize: vi.fn(), signedDownloadUrl: vi.fn() },
 }));
-jest.mock('@src/services/etl.service', () => ({
+vi.mock('@src/services/etl.service', () => ({
   __esModule: true,
-  default: { kickoff: jest.fn() },
+  default: { kickoff: vi.fn() },
 }));
-jest.mock('@src/services/supabase.service', () => ({
+vi.mock('@src/services/salesReport.service', () => ({
   __esModule: true,
-  default: {
-    uploadToStorage: jest.fn(),
-    createSignedDownloadUrl: jest.fn(),
-  },
+  default: { uploadReport: vi.fn() },
 }));
 
-beforeEach(() => jest.resetAllMocks());
+const REF = 'SALES-REPORT-20260502143022873';
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const KEY = '2026-05/0b7c2d4e-1f3a-4b5c-8d9e-0a1b2c3d4e5f.xlsx';
+const BASE = 'https://stg-apiv2.vistaq.co';
+const UPLOAD = { url: 'https://test-reports.s3.ap-southeast-5.amazonaws.com/', fields: { key: KEY } };
 
-const fakeJob = {
-  id: 'j1', reference: 'SALES-REPORT-20260502143022873',
-  tenant_id: 't1', uploaded_by: 'u1',
-  storage_path: 'reports-raw/j1.xlsx', file_name: 'May.xlsx',
-  report_year: 2026, report_month: 5,
-  status: 'pending' as const, batch_id: null, result: null, error_message: null,
-  attempts: 0, created_at: 'now', updated_at: 'now',
-};
+const job = (extra: Partial<IReportJob> = {}): IReportJob => ({
+  id: 'j1',
+  reference: REF,
+  uploaded_by: 'u1',
+  storage_path: KEY,
+  file_name: 'may.xlsx',
+  report_year: 2026,
+  report_month: 5,
+  status: 'pending',
+  batch_id: null,
+  result: null,
+  error_message: null,
+  attempts: 0,
+  created_at: '2026-12-28T00:00:00.000Z',
+  updated_at: '2026-12-28T00:00:00.000Z',
+  ...extra,
+});
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  (storageService.signedDownloadUrl as Mock).mockResolvedValue('https://signed/get');
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('ReportJobService.createJob', () => {
-  it('uploads file, generates a reference, inserts job, kicks off ETL with reference, returns the job', async () => {
-    (salesReportYtdRepository.findLatestUploadedMonth as jest.Mock).mockResolvedValue(null);
-    (supabaseService.uploadToStorage as jest.Mock).mockResolvedValue({ data: { path: 'p' }, error: null });
-    (reportJobRepository.insertJob as jest.Mock).mockResolvedValue(fakeJob);
-    (supabaseService.createSignedDownloadUrl as jest.Mock).mockResolvedValue('https://signed/');
-    (etlService.kickoff as jest.Mock).mockResolvedValue(undefined);
+  const start = () =>
+    reportJobService.createJob({ uploadedBy: 'u1', fileName: 'may.xlsx', reportYear: 2026, reportMonth: 5 });
 
-    const job = await reportJobService.createJob({
-      tenantId: 't1', uploadedBy: 'u1',
-      fileBuffer: Buffer.from('x'), fileName: 'May.xlsx',
-      reportYear: 2026, reportMonth: 5,
+  it('signs an upload to a server-generated key, then creates the pending job', async () => {
+    (salesReportYtdRepository.findLatestUploadedMonth as Mock).mockResolvedValue(4);
+    (storageService.presignedUpload as Mock).mockResolvedValue(UPLOAD);
+    (reportJobRepository.insertJob as Mock).mockImplementation(async (data) => job(data));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-05-02T14:30:00.000Z'));
+
+    const result = await start();
+
+    const presign = (storageService.presignedUpload as Mock).mock.calls[0][0];
+    expect(presign.key).toMatch(/^2026-05\/[0-9a-f-]{36}\.xlsx$/);
+    expect(presign).toMatchObject({ contentType: XLSX, maxBytes: 10 * 1024 * 1024, expiresInSeconds: 900 });
+    expect(reportJobRepository.insertJob).toHaveBeenCalledWith({
+      uploaded_by: 'u1',
+      storage_path: presign.key,
+      file_name: 'may.xlsx',
+      report_year: 2026,
+      report_month: 5,
     });
-
-    expect(supabaseService.uploadToStorage).toHaveBeenCalled();
-    expect(reportJobRepository.insertJob).toHaveBeenCalledWith(expect.objectContaining({
-      tenant_id: 't1', uploaded_by: 'u1', file_name: 'May.xlsx',
-      report_year: 2026, report_month: 5,
-    }));
-    // Reference is generated INSIDE the repository (so the millisecond-level
-    // collision retry stays self-contained); the service must not pre-pass one.
-    expect(
-      (reportJobRepository.insertJob as jest.Mock).mock.calls[0][0].reference,
-    ).toBeUndefined();
-
-    // ETL kickoff is fire-and-forget; allow microtasks to flush
-    await new Promise((resolve) => setImmediate(resolve));
-
-    expect(etlService.kickoff).toHaveBeenCalledWith(expect.objectContaining({
-      reference: 'SALES-REPORT-20260502143022873',
-      fileUrl: 'https://signed/',
-      callbackUrl: expect.stringContaining('/api/reports/jobs/SALES-REPORT-20260502143022873/complete'),
-    }));
-    expect(job.reference).toBe('SALES-REPORT-20260502143022873');
+    expect((storageService.presignedUpload as Mock).mock.invocationCallOrder[0]).toBeLessThan(
+      (reportJobRepository.insertJob as Mock).mock.invocationCallOrder[0],
+    );
+    expect(result).toMatchObject({ reference: REF, upload: UPLOAD, maxBytes: 10 * 1024 * 1024 });
+    expect(result.expiresAt).toBe('2026-05-02T14:45:00.000Z');
   });
 
-  it('still returns job even when ETL kickoff fails (reconciler will catch it)', async () => {
-    (salesReportYtdRepository.findLatestUploadedMonth as jest.Mock).mockResolvedValue(null);
-    (supabaseService.uploadToStorage as jest.Mock).mockResolvedValue({ data: { path: 'p' }, error: null });
-    (reportJobRepository.insertJob as jest.Mock).mockResolvedValue(fakeJob);
-    (supabaseService.createSignedDownloadUrl as jest.Mock).mockResolvedValue('https://signed/');
-    (etlService.kickoff as jest.Mock).mockRejectedValue(new Error('ETL down'));
+  it('refuses to skip ahead a month and creates no job', async () => {
+    (salesReportYtdRepository.findLatestUploadedMonth as Mock).mockResolvedValue(3);
 
-    const job = await reportJobService.createJob({
-      tenantId: 't1', uploadedBy: 'u1',
-      fileBuffer: Buffer.from('x'), fileName: 'May.xlsx',
-      reportYear: 2026, reportMonth: 5,
-    });
-
-    expect(job.id).toBe('j1');
-  });
-
-  it('rejects skip-ahead month with NonConsecutiveUploadError', async () => {
-    (salesReportYtdRepository.findLatestUploadedMonth as jest.Mock).mockResolvedValue(2);
-
-    await expect(
-      reportJobService.createJob({
-        tenantId: 't1', uploadedBy: 'u1',
-        fileBuffer: Buffer.from('x'), fileName: 'Apr.xlsx',
-        reportYear: 2026, reportMonth: 4,
-      }),
-    ).rejects.toBeInstanceOf(NonConsecutiveUploadError);
-
-    expect(supabaseService.uploadToStorage).not.toHaveBeenCalled();
+    await expect(start()).rejects.toBeInstanceOf(NonConsecutiveUploadError);
+    expect(storageService.presignedUpload).not.toHaveBeenCalled();
     expect(reportJobRepository.insertJob).not.toHaveBeenCalled();
   });
 
-  it('skip-ahead error message names the next allowed month and permits earlier months', async () => {
-    (salesReportYtdRepository.findLatestUploadedMonth as jest.Mock).mockResolvedValue(2);
+  it('creates no job when the upload cannot be signed', async () => {
+    (salesReportYtdRepository.findLatestUploadedMonth as Mock).mockResolvedValue(null);
+    (storageService.presignedUpload as Mock).mockRejectedValue(new Error('no credentials'));
 
-    await expect(
-      reportJobService.createJob({
-        tenantId: 't1', uploadedBy: 'u1',
-        fileBuffer: Buffer.from('x'), fileName: 'Apr.xlsx',
-        reportYear: 2026, reportMonth: 4,
-      }),
-    ).rejects.toThrow(
-      'Cannot upload 2026-04. Latest uploaded is 2026-02; cannot skip ahead — next allowed is 2026-03 or any earlier month.',
-    );
-  });
-
-  it('accepts re-upload of the latest month (data correction)', async () => {
-    (salesReportYtdRepository.findLatestUploadedMonth as jest.Mock).mockResolvedValue(5);
-    (supabaseService.uploadToStorage as jest.Mock).mockResolvedValue({ data: { path: 'p' }, error: null });
-    (reportJobRepository.insertJob as jest.Mock).mockResolvedValue(fakeJob);
-    (supabaseService.createSignedDownloadUrl as jest.Mock).mockResolvedValue('https://signed/');
-    (etlService.kickoff as jest.Mock).mockResolvedValue(undefined);
-
-    const job = await reportJobService.createJob({
-      tenantId: 't1', uploadedBy: 'u1',
-      fileBuffer: Buffer.from('x'), fileName: 'May.xlsx',
-      reportYear: 2026, reportMonth: 5,
-    });
-
-    expect(job.id).toBe('j1');
-    expect(reportJobRepository.insertJob).toHaveBeenCalled();
-  });
-
-  it('accepts re-upload of a past month (historical correction)', async () => {
-    (salesReportYtdRepository.findLatestUploadedMonth as jest.Mock).mockResolvedValue(5);
-    (supabaseService.uploadToStorage as jest.Mock).mockResolvedValue({ data: { path: 'p' }, error: null });
-    (reportJobRepository.insertJob as jest.Mock).mockResolvedValue({ ...fakeJob, report_month: 2 });
-    (supabaseService.createSignedDownloadUrl as jest.Mock).mockResolvedValue('https://signed/');
-    (etlService.kickoff as jest.Mock).mockResolvedValue(undefined);
-
-    const job = await reportJobService.createJob({
-      tenantId: 't1', uploadedBy: 'u1',
-      fileBuffer: Buffer.from('x'), fileName: 'Feb.xlsx',
-      reportYear: 2026, reportMonth: 2,
-    });
-
-    expect(job.id).toBe('j1');
-    expect(reportJobRepository.insertJob).toHaveBeenCalled();
-  });
-
-  it('accepts the next consecutive month', async () => {
-    (salesReportYtdRepository.findLatestUploadedMonth as jest.Mock).mockResolvedValue(2);
-    (supabaseService.uploadToStorage as jest.Mock).mockResolvedValue({ data: { path: 'p' }, error: null });
-    (reportJobRepository.insertJob as jest.Mock).mockResolvedValue({ ...fakeJob, report_month: 3 });
-    (supabaseService.createSignedDownloadUrl as jest.Mock).mockResolvedValue('https://signed/');
-    (etlService.kickoff as jest.Mock).mockResolvedValue(undefined);
-
-    const job = await reportJobService.createJob({
-      tenantId: 't1', uploadedBy: 'u1',
-      fileBuffer: Buffer.from('x'), fileName: 'Mar.xlsx',
-      reportYear: 2026, reportMonth: 3,
-    });
-
-    expect(job.id).toBe('j1');
-    expect(reportJobRepository.insertJob).toHaveBeenCalled();
-  });
-
-  it('accepts any month when no prior YTD row exists', async () => {
-    (salesReportYtdRepository.findLatestUploadedMonth as jest.Mock).mockResolvedValue(null);
-    (supabaseService.uploadToStorage as jest.Mock).mockResolvedValue({ data: { path: 'p' }, error: null });
-    (reportJobRepository.insertJob as jest.Mock).mockResolvedValue(fakeJob);
-    (supabaseService.createSignedDownloadUrl as jest.Mock).mockResolvedValue('https://signed/');
-    (etlService.kickoff as jest.Mock).mockResolvedValue(undefined);
-
-    const job = await reportJobService.createJob({
-      tenantId: 't1', uploadedBy: 'u1',
-      fileBuffer: Buffer.from('x'), fileName: 'Aug.xlsx',
-      reportYear: 2026, reportMonth: 8,
-    });
-
-    expect(job.id).toBe('j1');
-    expect(reportJobRepository.insertJob).toHaveBeenCalled();
+    await expect(start()).rejects.toThrow('ReportJobService.createJob failed');
+    expect(reportJobRepository.insertJob).not.toHaveBeenCalled();
   });
 });
 
-describe('ReportJobService.completeJob — success path', () => {
-  it('looks up the job by reference, calls uploadReport with the job context, and marks completed', async () => {
-    (reportJobRepository.findByReference as jest.Mock).mockResolvedValue(fakeJob);
-    (salesReportService.uploadReport as jest.Mock).mockResolvedValue({
-      batchId: 'b1', processed: 5, skipped: 0, errors: [],
-    });
+describe('ReportJobService.submitJob', () => {
+  const submit = (callerId = 'u1') =>
+    reportJobService.submitJob({ reference: REF, callerId, callbackBaseUrl: BASE });
 
-    await reportJobService.completeJob({
-      reference: 'SALES-REPORT-20260502143022873', status: 'success',
-      etlResult: { source: 's', records: [] },
-    });
+  it('hands a stored file to the ETL and leaves the job processing', async () => {
+    (reportJobRepository.findByReference as Mock).mockResolvedValue(job());
+    (storageService.headSize as Mock).mockResolvedValue(8_000_000);
+    (reportJobRepository.markProcessing as Mock).mockResolvedValue(true);
+    (etlService.kickoff as Mock).mockResolvedValue(undefined);
 
-    expect(reportJobRepository.findByReference).toHaveBeenCalledWith(
-      'SALES-REPORT-20260502143022873',
-    );
-    expect(salesReportService.uploadReport).toHaveBeenCalledWith({
-      etlResult: expect.objectContaining({ source: 's', records: [] }),
-      tenantId: 't1', uploadedBy: 'u1',
-      reportYear: 2026, reportMonth: 5,
+    await submit();
+
+    expect(storageService.headSize).toHaveBeenCalledWith(KEY);
+    expect(reportJobRepository.markProcessing).toHaveBeenCalledWith(REF, 'pending', 1);
+    expect(etlService.kickoff).toHaveBeenCalledWith({
+      reference: REF,
+      fileUrl: 'https://signed/get',
+      callbackUrl: `${BASE}/api/reports/jobs/${REF}/complete`,
     });
-    // Year/month must be siblings of etlResult, never nested inside it.
-    const callArg = (salesReportService.uploadReport as jest.Mock).mock.calls[0][0];
-    expect(callArg.etlResult.report_year).toBeUndefined();
-    expect(callArg.etlResult.report_month).toBeUndefined();
-    expect(reportJobRepository.markCompleted).toHaveBeenCalledWith(
-      'j1', 'b1',
-      expect.objectContaining({ batchId: 'b1', processed: 5 }),
+    expect((reportJobRepository.markProcessing as Mock).mock.invocationCallOrder[0]).toBeLessThan(
+      (etlService.kickoff as Mock).mock.invocationCallOrder[0],
     );
+    expect(reportJobRepository.markFailedFrom).not.toHaveBeenCalled();
   });
 
-  it('throws ReportJobNotFoundError when the job does not exist', async () => {
-    (reportJobRepository.findByReference as jest.Mock).mockResolvedValue(null);
+  it('does not settle until the ETL kickoff has finished', async () => {
+    (reportJobRepository.findByReference as Mock).mockResolvedValue(job());
+    (storageService.headSize as Mock).mockResolvedValue(8_000_000);
+    (reportJobRepository.markProcessing as Mock).mockResolvedValue(true);
+    let finishKickoff!: () => void;
+    (etlService.kickoff as Mock).mockReturnValue(new Promise<void>((resolve) => { finishKickoff = resolve; }));
 
-    await expect(
-      reportJobService.completeJob({
-        reference: 'SALES-REPORT-99999999999999999', status: 'success', etlResult: {},
-      }),
-    ).rejects.toBeInstanceOf(ReportJobNotFoundError);
+    let settled = false;
+    const pending = submit().then(() => { settled = true; });
+    await vi.waitFor(() => expect(etlService.kickoff).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(settled).toBe(false);
+
+    finishKickoff();
+    await pending;
+    expect(settled).toBe(true);
   });
-});
 
-describe('ReportJobService.completeJob — failed path', () => {
-  it('marks the job failed with the supplied error', async () => {
-    (reportJobRepository.findByReference as jest.Mock).mockResolvedValue(fakeJob);
+  it('answers file-missing and leaves the job pending when nothing was uploaded', async () => {
+    (reportJobRepository.findByReference as Mock).mockResolvedValue(job());
+    (storageService.headSize as Mock).mockResolvedValue(null);
 
-    await reportJobService.completeJob({
-      reference: 'SALES-REPORT-20260502143022873', status: 'failed', error: 'ColumnNotFoundError',
-    });
+    await expect(submit()).rejects.toBeInstanceOf(ReportFileMissingError);
+    expect(reportJobRepository.markProcessing).not.toHaveBeenCalled();
+    expect(etlService.kickoff).not.toHaveBeenCalled();
+  });
 
-    expect(reportJobRepository.markFailed).toHaveBeenCalledWith('j1', 'ColumnNotFoundError');
-    expect(salesReportService.uploadReport).not.toHaveBeenCalled();
+  it.each([
+    'ETL_SERVICE_URL and ETL_API_KEY are not set',
+    'ETL service request failed: ECONNREFUSED',
+    'ETL service did not answer within 10 seconds',
+    'ETL service returned 503: unavailable',
+  ])('marks the job failed with the reason when the ETL cannot take it (%s)', async (reason) => {
+    (reportJobRepository.findByReference as Mock).mockResolvedValue(job());
+    (storageService.headSize as Mock).mockResolvedValue(8_000_000);
+    (reportJobRepository.markProcessing as Mock).mockResolvedValue(true);
+    (etlService.kickoff as Mock).mockRejectedValue(new EtlServiceError(reason));
+    (reportJobRepository.markFailedFrom as Mock).mockResolvedValue(true);
+
+    await expect(submit()).rejects.toBeInstanceOf(EtlKickoffFailedError);
+    expect(reportJobRepository.markFailedFrom).toHaveBeenCalledWith(REF, 'processing', reason);
+  });
+
+  it('keeps the outcome when the ETL callback settled the job during a slow kickoff', async () => {
+    (reportJobRepository.findByReference as Mock).mockResolvedValue(job());
+    (storageService.headSize as Mock).mockResolvedValue(8_000_000);
+    (reportJobRepository.markProcessing as Mock).mockResolvedValue(true);
+    (etlService.kickoff as Mock).mockRejectedValue(new EtlServiceError('ETL service did not answer within 10 seconds'));
+    (reportJobRepository.markFailedFrom as Mock).mockResolvedValue(false);
+
+    await expect(submit()).resolves.toBeUndefined();
+  });
+
+  it('refuses a user other than the uploader and changes nothing', async () => {
+    (reportJobRepository.findByReference as Mock).mockResolvedValue(job());
+
+    await expect(submit('u2')).rejects.toBeInstanceOf(ReportJobForbiddenError);
+    expect(storageService.headSize).not.toHaveBeenCalled();
+    expect(reportJobRepository.markProcessing).not.toHaveBeenCalled();
+  });
+
+  it('refuses a job that is no longer pending and changes nothing', async () => {
+    (reportJobRepository.findByReference as Mock).mockResolvedValue(job({ status: 'processing', attempts: 1 }));
+
+    await expect(submit()).rejects.toBeInstanceOf(JobNotPendingError);
+    expect(reportJobRepository.markProcessing).not.toHaveBeenCalled();
+  });
+
+  it('refuses the second of two concurrent submits without a second kickoff', async () => {
+    (reportJobRepository.findByReference as Mock).mockResolvedValue(job());
+    (storageService.headSize as Mock).mockResolvedValue(8_000_000);
+    (reportJobRepository.markProcessing as Mock).mockResolvedValue(false);
+
+    await expect(submit()).rejects.toBeInstanceOf(JobNotPendingError);
+    expect(etlService.kickoff).not.toHaveBeenCalled();
+  });
+
+  it('answers not-found for an unknown reference', async () => {
+    (reportJobRepository.findByReference as Mock).mockResolvedValue(null);
+
+    await expect(submit()).rejects.toBeInstanceOf(ReportJobNotFoundError);
   });
 });
 
 describe('ReportJobService.retryJob', () => {
-  it('throws JobNotRetryableError when status is not failed', async () => {
-    (reportJobRepository.findByReference as jest.Mock).mockResolvedValue({ ...fakeJob, status: 'completed' });
-    await expect(
-      reportJobService.retryJob('SALES-REPORT-20260502143022873'),
-    ).rejects.toBeInstanceOf(JobNotRetryableError);
+  const failedJob = () => job({ status: 'failed', attempts: 1, error_message: 'ETL down' });
+  const retry = () => reportJobService.retryJob(REF, BASE);
+
+  it('answers file-missing and leaves the job failed when the file was cleared', async () => {
+    (reportJobRepository.findByReference as Mock).mockResolvedValue(failedJob());
+    (storageService.headSize as Mock).mockResolvedValue(null);
+
+    await expect(retry()).rejects.toBeInstanceOf(ReportFileMissingError);
+    expect(reportJobRepository.markProcessing).not.toHaveBeenCalled();
+    expect(etlService.kickoff).not.toHaveBeenCalled();
   });
 
-  it('marks processing, regenerates signed URL, kicks off ETL', async () => {
-    (reportJobRepository.findByReference as jest.Mock).mockResolvedValue({ ...fakeJob, status: 'failed', attempts: 1 });
-    (supabaseService.createSignedDownloadUrl as jest.Mock).mockResolvedValue('https://signed/');
+  it('returns the job to failed with the new reason while the ETL is down', async () => {
+    (reportJobRepository.findByReference as Mock).mockResolvedValue(failedJob());
+    (storageService.headSize as Mock).mockResolvedValue(8_000_000);
+    (reportJobRepository.markProcessing as Mock).mockResolvedValue(true);
+    (etlService.kickoff as Mock).mockRejectedValue(new EtlServiceError('ETL service returned 503: still down'));
+    (reportJobRepository.markFailedFrom as Mock).mockResolvedValue(true);
 
-    await reportJobService.retryJob('SALES-REPORT-20260502143022873');
-
-    expect(reportJobRepository.markProcessing).toHaveBeenCalledWith('j1', 2);
-    expect(etlService.kickoff).toHaveBeenCalledWith(expect.objectContaining({
-      reference: 'SALES-REPORT-20260502143022873',
-    }));
-  });
-});
-
-describe('ReportJobService.getJob', () => {
-  it('returns the job by reference', async () => {
-    (reportJobRepository.findByReference as jest.Mock).mockResolvedValue(fakeJob);
-    const job = await reportJobService.getJob('SALES-REPORT-20260502143022873');
-    expect(reportJobRepository.findByReference).toHaveBeenCalledWith(
-      'SALES-REPORT-20260502143022873',
+    await expect(retry()).rejects.toBeInstanceOf(EtlKickoffFailedError);
+    expect(reportJobRepository.markProcessing).toHaveBeenCalledWith(REF, 'failed', 2);
+    expect(reportJobRepository.markFailedFrom).toHaveBeenCalledWith(
+      REF, 'processing', 'ETL service returned 503: still down',
     );
-    expect(job).toEqual(fakeJob);
   });
 
-  it('throws ReportJobNotFoundError when missing', async () => {
-    (reportJobRepository.findByReference as jest.Mock).mockResolvedValue(null);
-    await expect(
-      reportJobService.getJob('SALES-REPORT-99999999999999999'),
-    ).rejects.toBeInstanceOf(ReportJobNotFoundError);
+  it('leaves the job processing once the ETL accepts it', async () => {
+    (reportJobRepository.findByReference as Mock).mockResolvedValue(failedJob());
+    (storageService.headSize as Mock).mockResolvedValue(8_000_000);
+    (reportJobRepository.markProcessing as Mock).mockResolvedValue(true);
+    (etlService.kickoff as Mock).mockResolvedValue(undefined);
+
+    await retry();
+
+    expect(reportJobRepository.markProcessing).toHaveBeenCalledWith(REF, 'failed', 2);
+    expect(etlService.kickoff).toHaveBeenCalledTimes(1);
+    expect(reportJobRepository.markFailedFrom).not.toHaveBeenCalled();
+  });
+
+  it('refuses a job that is not failed', async () => {
+    (reportJobRepository.findByReference as Mock).mockResolvedValue(job({ status: 'processing' }));
+
+    await expect(retry()).rejects.toBeInstanceOf(JobNotRetryableError);
+    expect(storageService.headSize).not.toHaveBeenCalled();
+  });
+
+  it('refuses a retry that lost the race to another one', async () => {
+    (reportJobRepository.findByReference as Mock).mockResolvedValue(failedJob());
+    (storageService.headSize as Mock).mockResolvedValue(8_000_000);
+    (reportJobRepository.markProcessing as Mock).mockResolvedValue(false);
+
+    await expect(retry()).rejects.toBeInstanceOf(JobNotRetryableError);
+    expect(etlService.kickoff).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
-import { NextFunction, Response } from 'express';
+import type { NextFunction, Response } from 'express';
 
-import { IBaseReq, IBaseRes } from '@src/models/interfaces/base.interface';
+import type { IBaseReq, IBaseRes } from '@src/models/interfaces/base.interface';
 import reportFileCleanupService from '@src/services/reportFileCleanup.service';
 import { handleControllerError } from '@src/utils/errorHandlers';
 import HttpStatusCodes from '@src/utils/HttpStatusCodes';
@@ -16,6 +16,7 @@ export interface ICleanupOldReportFilesRes extends IBaseRes {
   data: {
     deletedCount: number;
     failedCount: number;
+    abandonedCount: number;
   };
 }
 
@@ -41,6 +42,7 @@ class ReportFileCleanupController {
         data: {
           deletedCount: result.deletedCount,
           failedCount: result.failedCount,
+          abandonedCount: result.abandonedCount,
         },
       };
       res.status(HttpStatusCodes.OK).json(body);

@@ -1,105 +1,79 @@
 import reportJobRepository from '@src/repositories/reportJob.repository';
-import loggingService from '@src/services/logging.service';
-import supabaseService from '@src/services/supabase.service';
+import storageService from '@src/services/storage.service';
 import { handleServiceError } from '@src/utils/errorHandlers';
 
 /******************************************************************************
                           ReportFileCleanupService
 
-  Removes raw xlsx files in the `reports-raw` bucket that belong to completed
-  `report_jobs` older than the retention window (default 30 days). Replaces
-  the SQL-driven pg_cron approach which only deleted `storage.objects` rows
-  and orphaned the underlying file bytes.
-
-  Flow:
-    1. Repo query: completed jobs older than the cutoff that still have
-       a non-empty `storage_path`.
-    2. Chunked HTTP `remove()` calls through `supabaseService.removeFromStorage`
-       (the only path that actually deletes the file backend bytes).
-    3. On each successful chunk, blank `report_jobs.storage_path` so the same
-       files are not re-queued on subsequent runs.
-
-  Failure mode: a chunk that throws is logged and counted, the loop continues.
-  The caller receives totals (`deletedCount`, `failedCount`) for telemetry.
+  Deletes from the reports bucket the xlsx files of completed report jobs past
+  the retention window, and of uploads left pending past a day (those jobs are
+  marked failed first), then blanks each job's storage_path so the same files
+  are not queued again. A failed chunk is counted and the loop continues.
 ******************************************************************************/
 
-const REPORTS_BUCKET = 'reports-raw';
 const RETENTION_DAYS = 30;
+const PENDING_UPLOAD_DAYS = 1;
+const NOT_SUBMITTED = 'Upload was not submitted';
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
-// Supabase Storage's `remove()` accepts up to 1000 keys per request; we
-// use a smaller chunk to keep error blast radius modest.
+// Small chunks keep one failed delete from blocking many files.
 const REMOVE_CHUNK_SIZE = 100;
 
 export interface ICleanupResult {
   deletedCount: number;
   failedCount: number;
+  abandonedCount: number;
 }
+
+const daysAgo = (now: number, days: number): string =>
+  new Date(now - days * MS_PER_DAY).toISOString();
 
 class ReportFileCleanupService {
   /**
-   * Deletes the raw xlsx files attached to completed report jobs older
-   * than `RETENTION_DAYS` and clears their `storage_path` on success.
-   *
-   * Always returns a result — never throws on per-chunk failures so the
-   * scheduler can retry naturally on the next tick. Programming-level
-   * errors (e.g. repo query failure) are wrapped via `handleServiceError`.
+   * Never throws on per-chunk failures so the scheduler retries naturally on
+   * the next tick. Query failures are wrapped via `handleServiceError`.
    */
   async cleanupOldReportFiles(): Promise<ICleanupResult> {
     try {
-      const cutoff = new Date(Date.now() - RETENTION_DAYS * MS_PER_DAY)
-        .toISOString();
-
-      loggingService.info(
-        'ReportFileCleanupService.cleanupOldReportFiles started',
-        { cutoff, retentionDays: RETENTION_DAYS },
+      const now = Date.now();
+      const completed = await reportJobRepository.findJobFilesOlderThan(
+        'completed',
+        daysAgo(now, RETENTION_DAYS),
+      );
+      const pending = await reportJobRepository.findJobFilesOlderThan(
+        'pending',
+        daysAgo(now, PENDING_UPLOAD_DAYS),
       );
 
-      const candidates = await reportJobRepository.findCompletedJobsOlderThan(
-        cutoff,
+      // Marked before the delete, so a job submitted meanwhile keeps its file.
+      // A mark that errors (null) leaves the job pending for the next run.
+      const marked = await Promise.all(
+        pending.map((job) =>
+          reportJobRepository
+            .markFailedFrom(job.reference, 'pending', NOT_SUBMITTED)
+            .catch(() => null),
+        ),
       );
+      const abandoned = pending.filter((_, i) => marked[i] === true);
 
-      if (candidates.length === 0) {
-        loggingService.info(
-          'ReportFileCleanupService.cleanupOldReportFiles — no candidates',
-          { cutoff },
-        );
-        return { deletedCount: 0, failedCount: 0 };
-      }
-
+      const candidates = [...completed, ...abandoned];
       let deletedCount = 0;
-      let failedCount = 0;
+      let failedCount = marked.filter((result) => result === null).length;
 
       for (let i = 0; i < candidates.length; i += REMOVE_CHUNK_SIZE) {
         const chunk = candidates.slice(i, i + REMOVE_CHUNK_SIZE);
         const paths = chunk.map((c) => c.storage_path);
-        const ids = chunk.map((c) => c.id);
+        const references = chunk.map((c) => c.reference);
 
         try {
-          const response = await supabaseService.removeFromStorage(
-            REPORTS_BUCKET,
-            paths,
-          );
-          if (response.error) {
-            throw new Error(response.error.message);
-          }
-          await reportJobRepository.clearStoragePaths(ids);
+          await storageService.remove(paths);
+          await reportJobRepository.clearStoragePaths(references);
           deletedCount += chunk.length;
-        } catch (chunkError) {
+        } catch {
           failedCount += chunk.length;
-          loggingService.error(
-            'ReportFileCleanupService.cleanupOldReportFiles — chunk failed',
-            chunkError,
-            { chunkSize: chunk.length, firstId: chunk[0]?.id },
-          );
         }
       }
 
-      loggingService.info(
-        'ReportFileCleanupService.cleanupOldReportFiles completed',
-        { deletedCount, failedCount },
-      );
-
-      return { deletedCount, failedCount };
+      return { deletedCount, failedCount, abandonedCount: abandoned.length };
     } catch (error) {
       return handleServiceError(
         'ReportFileCleanupService.cleanupOldReportFiles',

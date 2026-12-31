@@ -1,30 +1,37 @@
-import 'multer';
-import { NextFunction, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 
 import {
+  EtlKickoffFailedError,
+  JobNotPendingError,
   JobNotRetryableError,
+  ReportFileMissingError,
+  ReportJobForbiddenError,
   ReportJobNotFoundError,
 } from '@src/models/errors/reportJob.errors';
-import { NonConsecutiveUploadError } from '@src/models/errors/salesReport.errors';
 import { RouteError } from '@src/models/errors/route.error';
-import { IBaseReq, IBaseRes } from '@src/models/interfaces/base.interface';
+import { NonConsecutiveUploadError } from '@src/models/errors/salesReport.errors';
+import type { IBaseReq, IBaseRes } from '@src/models/interfaces/base.interface';
 import reportJobService from '@src/services/reportJob.service';
-import { IReportJob } from '@src/types/reportJob.types';
+import type { IReportJob, IReportUpload } from '@src/types/reportJob.types';
 import { handleControllerError } from '@src/utils/errorHandlers';
 import HttpStatusCodes from '@src/utils/HttpStatusCodes';
+import { baseUrlOf } from '@src/utils/requestUrl';
 
 /******************************************************************************
                             Interfaces
 ******************************************************************************/
 
 export interface ICreateJobReq extends IBaseReq {
-  body: { reportYear: number; reportMonth: number };
-  file?: Express.Multer.File;
+  body: { reportYear: number; reportMonth: number; fileName: string };
 }
 
 export interface ICreateJobRes extends IBaseRes {
   success: boolean;
-  data: { reference: string };
+  data: IReportUpload;
+}
+
+export interface ISubmitJobReq extends IBaseReq {
+  params: { reference: string };
 }
 
 export interface ICompleteJobReq extends IBaseReq {
@@ -51,29 +58,41 @@ export interface IRetryJobReq extends IBaseReq {
 
 const ALLOWED_ROLES = ['admin', 'master_trainer', 'group_leader'];
 
+function handOffErrorStatus(error: unknown): HttpStatusCodes | null {
+  if (error instanceof ReportJobNotFoundError) return HttpStatusCodes.NOT_FOUND;
+  if (error instanceof ReportJobForbiddenError) return HttpStatusCodes.FORBIDDEN;
+  if (
+    error instanceof JobNotPendingError ||
+    error instanceof JobNotRetryableError ||
+    error instanceof ReportFileMissingError
+  ) {
+    return HttpStatusCodes.CONFLICT;
+  }
+  if (error instanceof EtlKickoffFailedError) return HttpStatusCodes.BAD_GATEWAY;
+  return null;
+}
+
 class ReportJobController {
-  async create(req: ICreateJobReq, res: Response, next: NextFunction): Promise<void> {
+  async create(
+    req: ICreateJobReq,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       if (!ALLOWED_ROLES.includes(req.user!.role)) {
         next(new RouteError(HttpStatusCodes.FORBIDDEN, 'Forbidden'));
         return;
       }
-      if (!req.file) {
-        next(new RouteError(HttpStatusCodes.BAD_REQUEST, 'file is required (multipart field name "file")'));
-        return;
-      }
 
-      const job = await reportJobService.createJob({
-        tenantId: req.user!.tenant_id,
+      const upload = await reportJobService.createJob({
         uploadedBy: req.user!.id,
-        fileBuffer: req.file.buffer,
-        fileName: req.file.originalname,
+        fileName: req.body.fileName,
         reportYear: req.body.reportYear,
         reportMonth: req.body.reportMonth,
       });
 
-      const body: ICreateJobRes = { success: true, data: { reference: job.reference } };
-      res.status(HttpStatusCodes.ACCEPTED).json(body);
+      const body: ICreateJobRes = { success: true, data: upload };
+      res.status(HttpStatusCodes.CREATED).json(body);
     } catch (error) {
       if (error instanceof NonConsecutiveUploadError) {
         next(new RouteError(HttpStatusCodes.CONFLICT, error.message));
@@ -83,7 +102,41 @@ class ReportJobController {
     }
   }
 
-  async complete(req: ICompleteJobReq, res: Response, next: NextFunction): Promise<void> {
+  async submit(
+    req: ISubmitJobReq,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      if (!ALLOWED_ROLES.includes(req.user!.role)) {
+        next(new RouteError(HttpStatusCodes.FORBIDDEN, 'Forbidden'));
+        return;
+      }
+
+      await reportJobService.submitJob({
+        reference: req.params.reference,
+        callerId: req.user!.id,
+        callbackBaseUrl: baseUrlOf(req as unknown as Request),
+      });
+
+      res
+        .status(HttpStatusCodes.ACCEPTED)
+        .json({ success: true, data: { reference: req.params.reference } });
+    } catch (error) {
+      const status = handOffErrorStatus(error);
+      if (status) {
+        next(new RouteError(status, (error as Error).message));
+        return;
+      }
+      return handleControllerError('ReportJobController.submit', error, next);
+    }
+  }
+
+  async complete(
+    req: ICompleteJobReq,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       const { reference } = req.params;
       const { status, etl_result, error } = req.body;
@@ -105,7 +158,11 @@ class ReportJobController {
     }
   }
 
-  async getById(req: IGetJobReq, res: Response, next: NextFunction): Promise<void> {
+  async getById(
+    req: IGetJobReq,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       if (!ALLOWED_ROLES.includes(req.user!.role)) {
         next(new RouteError(HttpStatusCodes.FORBIDDEN, 'Forbidden'));
@@ -113,14 +170,6 @@ class ReportJobController {
       }
 
       const job = await reportJobService.getJob(req.params.reference);
-
-      // Tenant isolation: a manager from tenant A must not see tenant B's jobs.
-      // Admin client bypasses RLS, so we enforce it here.
-      if (job.tenant_id !== req.user!.tenant_id) {
-        next(new RouteError(HttpStatusCodes.FORBIDDEN, 'Forbidden'));
-        return;
-      }
-
       const body: IGetJobRes = { success: true, data: job };
       res.status(HttpStatusCodes.OK).json(body);
     } catch (error) {
@@ -132,30 +181,29 @@ class ReportJobController {
     }
   }
 
-  async retry(req: IRetryJobReq, res: Response, next: NextFunction): Promise<void> {
+  async retry(
+    req: IRetryJobReq,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
     try {
       if (!ALLOWED_ROLES.includes(req.user!.role)) {
         next(new RouteError(HttpStatusCodes.FORBIDDEN, 'Forbidden'));
         return;
       }
 
-      // Tenant guard before the retry
-      const existing = await reportJobService.getJob(req.params.reference);
-      if (existing.tenant_id !== req.user!.tenant_id) {
-        next(new RouteError(HttpStatusCodes.FORBIDDEN, 'Forbidden'));
-        return;
-      }
+      await reportJobService.retryJob(
+        req.params.reference,
+        baseUrlOf(req as unknown as Request),
+      );
 
-      await reportJobService.retryJob(req.params.reference);
-
-      res.status(HttpStatusCodes.ACCEPTED).json({ success: true, data: { reference: req.params.reference } });
+      res
+        .status(HttpStatusCodes.ACCEPTED)
+        .json({ success: true, data: { reference: req.params.reference } });
     } catch (error) {
-      if (error instanceof ReportJobNotFoundError) {
-        next(new RouteError(HttpStatusCodes.NOT_FOUND, error.message));
-        return;
-      }
-      if (error instanceof JobNotRetryableError) {
-        next(new RouteError(HttpStatusCodes.CONFLICT, error.message));
+      const status = handOffErrorStatus(error);
+      if (status) {
+        next(new RouteError(status, (error as Error).message));
         return;
       }
       return handleControllerError('ReportJobController.retry', error, next);
